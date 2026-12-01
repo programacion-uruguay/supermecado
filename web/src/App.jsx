@@ -56,6 +56,10 @@ function ProductCard({ product, cartQty, onAdd, onChangeQty }) {
 
   const totalOffers = offers.length
   const isBest = offerIndex === 0
+  const minOffer = offers[0]
+  const maxOffer = offers[offers.length - 1]
+  const span = Math.max(0.01, maxOffer.price - minOffer.price)
+  const diffFromBest = Math.max(0, currentOffer.price - minOffer.price)
   const dotColor = SUPERMARKET_COLORS[currentOffer.supermarket_slug] || '#64748b'
   const image = currentOffer.image_url || offers.find((o) => o.image_url)?.image_url
 
@@ -69,122 +73,164 @@ function ProductCard({ product, cartQty, onAdd, onChangeQty }) {
 
   return (
     <article className="product-card">
-      <div className="card-image-box">
-        {isBest && <span className="best-corner-badge">Mejor precio</span>}
-        {product.savings > 0 && (
-          <span className="savings-corner-badge">-{product.savings_pct}%</span>
-        )}
-        {image ? (
-          <img src={image} alt={product.name} loading="lazy" />
-        ) : (
-          <span style={{ fontSize: '2.6rem' }}>🛒</span>
-        )}
-      </div>
+      {product.savings > 0 && (
+        <span className="savings-sticker" title={`Ahorrás ${formatUYU(product.savings)}`}>
+          -{product.savings_pct}%
+        </span>
+      )}
 
-      <div className="card-info">
-        <div className="card-brand-row">
-          <span className="card-brand">
-            {product.brand || 'Sin marca'}
-          </span>
-          {product.unit_size && (
-            <span className="card-size">{product.unit_size}</span>
-          )}
-        </div>
-        <h2 className="card-title" title={product.name}>
-          {product.name}
-        </h2>
-      </div>
-
-      <div className={`price-switcher ${isBest ? 'is-best' : ''}`}>
-        <div className="switcher-top">
-          <button
-            type="button"
-            className="arrow-btn"
-            onClick={prevSuper}
-            disabled={totalOffers <= 1}
-            aria-label="Supermercado anterior"
-            title="Ver otro supermercado"
-          >
-            ‹
-          </button>
-
-          <div className="super-pill">
-            <span className="super-dot" style={{ backgroundColor: dotColor }} />
-            <span>{currentOffer.supermarket_name}</span>
-            {totalOffers > 1 && (
-              <span className="super-counter">
-                ({offerIndex + 1}/{totalOffers})
-              </span>
+      <div className="card-body">
+        <div className="card-top">
+          <div className="card-image-box">
+            {image ? (
+              <img src={image} alt={product.name} loading="lazy" />
+            ) : (
+              <span style={{ fontSize: '2.1rem' }}>🛒</span>
             )}
           </div>
 
-          <button
-            type="button"
-            className="arrow-btn"
-            onClick={nextSuper}
-            disabled={totalOffers <= 1}
-            aria-label="Siguiente supermercado"
-            title="Ver otro supermercado"
-          >
-            ›
-          </button>
+          <div className="card-info">
+            <div className="card-brand-row">
+              <span className="card-brand">{product.brand || 'Sin marca'}</span>
+              {product.unit_size && <span className="card-size">{product.unit_size}</span>}
+            </div>
+            <h2 className="card-title" title={product.name}>
+              {product.name}
+            </h2>
+          </div>
         </div>
 
-        <div className="price-row">
-          <div className="price-main">
-            <div className="price-figures">
-              <span className="price-value">{formatUYU(currentOffer.price)}</span>
-              {currentOffer.list_price && (
-                <span className="list-price">{formatUYU(currentOffer.list_price)}</span>
+        {/* Barra de espectro de precios */}
+        <div className="spectrum-box">
+          <div className="spectrum-labels">
+            <span>Mín {formatUYU(minOffer.price)}</span>
+            <span className="spectrum-hint">
+              {totalOffers > 1 ? `${totalOffers} súpers` : '1 súper'}
+            </span>
+            <span>Máx {formatUYU(maxOffer.price)}</span>
+          </div>
+
+          <div className="spectrum-track">
+            {offers.map((off, idx) => {
+              const pct =
+                totalOffers === 1 || maxOffer.price === minOffer.price
+                  ? 50
+                  : ((off.price - minOffer.price) / span) * 100
+              const color = SUPERMARKET_COLORS[off.supermarket_slug] || '#64748b'
+              const isSelected = idx === offerIndex
+              const clampedPct = Math.min(96, Math.max(4, pct))
+              return (
+                <button
+                  key={`${off.supermarket_slug}-${idx}`}
+                  type="button"
+                  onClick={() => setOfferIndex(idx)}
+                  title={`${off.supermarket_name}: ${formatUYU(off.price)}`}
+                  aria-label={`${off.supermarket_name}: ${formatUYU(off.price)}`}
+                  className={`spectrum-dot ${isSelected ? 'selected' : ''}`}
+                  style={{
+                    left: `calc(${clampedPct}% - ${isSelected ? 8 : 6}px)`,
+                    backgroundColor: color,
+                  }}
+                />
+              )
+            })}
+          </div>
+
+          <div className="spectrum-selected-row">
+            <div className="super-pill">
+              <span className="super-dot" style={{ backgroundColor: dotColor }} />
+              <span className="super-name-text">{currentOffer.supermarket_name}</span>
+              {isBest ? (
+                <span className="best-inline-tag">★ MEJOR</span>
+              ) : (
+                <span className="diff-inline-tag">+{formatUYU(diffFromBest)}</span>
               )}
             </div>
-            {currentOffer.unit_price && (
-              <span className="unit-price">
-                {formatUYU(currentOffer.unit_price)} / {currentOffer.unit_label}
-              </span>
+
+            {totalOffers > 1 && (
+              <div className="step-arrows">
+                <button
+                  type="button"
+                  className="arrow-btn"
+                  onClick={prevSuper}
+                  aria-label="Supermercado anterior"
+                  title="Supermercado anterior"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  className="arrow-btn"
+                  onClick={nextSuper}
+                  aria-label="Siguiente supermercado"
+                  title="Siguiente supermercado"
+                >
+                  ›
+                </button>
+              </div>
             )}
           </div>
+        </div>
+      </div>
 
+      {/* Etiqueta colgante del borde del estante */}
+      <div className={`shelf-price-tag ${isBest ? 'is-best' : ''}`}>
+        <div>
+          <div className="price-figures">
+            <span className="price-value">{formatUYU(currentOffer.price)}</span>
+            {currentOffer.list_price && (
+              <span className="list-price">{formatUYU(currentOffer.list_price)}</span>
+            )}
+          </div>
+          {currentOffer.unit_price && (
+            <span className="unit-price">
+              {formatUYU(currentOffer.unit_price)} / {currentOffer.unit_label}
+            </span>
+          )}
+        </div>
+
+        <div className="tag-actions">
           <a
             className="go-store-btn"
             href={currentOffer.url}
             target="_blank"
             rel="noreferrer"
+            title={`Ver en ${currentOffer.supermarket_name}`}
           >
             Ir ↗
           </a>
+
+          {cartQty > 0 ? (
+            <div className="qty-control">
+              <button
+                type="button"
+                className="qty-btn"
+                onClick={() => onChangeQty(product.id, cartQty - 1)}
+                aria-label="Restar"
+              >
+                −
+              </button>
+              <span className="qty-num">{cartQty}</span>
+              <button
+                type="button"
+                className="qty-btn"
+                onClick={() => onChangeQty(product.id, cartQty + 1)}
+                aria-label="Sumar"
+              >
+                +
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="add-cart-btn"
+              onClick={() => onAdd(product)}
+            >
+              + Ticket
+            </button>
+          )}
         </div>
       </div>
-
-      {cartQty > 0 ? (
-        <div className="qty-control">
-          <button
-            type="button"
-            className="qty-btn"
-            onClick={() => onChangeQty(product.id, cartQty - 1)}
-            aria-label="Restar"
-          >
-            −
-          </button>
-          <span>En changuito: {cartQty}</span>
-          <button
-            type="button"
-            className="qty-btn"
-            onClick={() => onChangeQty(product.id, cartQty + 1)}
-            aria-label="Sumar"
-          >
-            +
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="add-cart-btn"
-          onClick={() => onAdd(product)}
-        >
-          + Agregar al changuito
-        </button>
-      )}
     </article>
   )
 }
@@ -208,6 +254,7 @@ export default function App() {
   const [staticCatalog, setStaticCatalog] = useState(null)
   const [message, setMessage] = useState('')
   const [cartOpen, setCartOpen] = useState(false)
+  const [cartStrategy, setCartStrategy] = useState('two') // 'one' | 'two' | 'split'
   const [cart, setCart] = useState(() => {
     try {
       const saved = localStorage.getItem('super_pepito_cart')
@@ -253,17 +300,32 @@ export default function App() {
   )
 
   const cartSummary = useMemo(() => {
-    if (cart.length === 0) return { splitTotal: 0, ranking: [], maxSingleTotal: 0 }
+    if (cart.length === 0) {
+      return {
+        splitTotal: 0,
+        ranking: [],
+        maxSingleTotal: 0,
+        bestOne: null,
+        bestTwo: null,
+        splitPicks: {},
+      }
+    }
 
     let splitTotal = 0
+    let maxWorstTotal = 0
     const superMap = {}
+    const superNames = {}
+    const splitPicks = {}
 
     for (const item of cart) {
       const offers = item.offers || []
       if (offers.length > 0) {
         splitTotal += offers[0].price * item.qty
+        maxWorstTotal += offers[offers.length - 1].price * item.qty
+        splitPicks[item.id] = offers[0]
       }
       for (const off of offers) {
+        superNames[off.supermarket_slug] = off.supermarket_name
         if (!superMap[off.supermarket_slug]) {
           superMap[off.supermarket_slug] = {
             slug: off.supermarket_slug,
@@ -280,13 +342,67 @@ export default function App() {
     const ranking = Object.values(superMap).sort(
       (a, b) => b.matchedItems - a.matchedItems || a.total - b.total,
     )
-    const completeSupers = ranking.filter((r) => r.matchedItems === cart.length)
-    const maxSingleTotal =
-      completeSupers.length > 0
-        ? Math.max(...completeSupers.map((r) => r.total))
-        : ranking[0]?.total || 0
 
-    return { splitTotal, ranking, maxSingleTotal }
+    const bestOne = ranking[0] || null
+
+    // Calcular mejor combinación de máximo 2 supermercados
+    const slugs = Object.keys(superNames)
+    let bestTwo = null
+    if (slugs.length >= 2) {
+      for (let i = 0; i < slugs.length; i++) {
+        for (let j = i + 1; j < slugs.length; j++) {
+          const s1 = slugs[i]
+          const s2 = slugs[j]
+          let total = 0
+          let covered = 0
+          const picks = {}
+          for (const item of cart) {
+            const offers = item.offers || []
+            const pairOffers = offers.filter(
+              (o) => o.supermarket_slug === s1 || o.supermarket_slug === s2,
+            )
+            if (pairOffers.length > 0) {
+              covered += 1
+              total += pairOffers[0].price * item.qty
+              picks[item.id] = pairOffers[0]
+            } else if (offers.length > 0) {
+              total += offers[0].price * item.qty
+              picks[item.id] = offers[0]
+            }
+          }
+          if (
+            !bestTwo ||
+            covered > bestTwo.covered ||
+            (covered === bestTwo.covered && total < bestTwo.total)
+          ) {
+            bestTwo = {
+              pair: [superNames[s1], superNames[s2]],
+              slugs: [s1, s2],
+              total,
+              covered,
+              picks,
+            }
+          }
+        }
+      }
+    } else if (bestOne) {
+      bestTwo = {
+        pair: [bestOne.name],
+        slugs: [bestOne.slug],
+        total: bestOne.total,
+        covered: bestOne.matchedItems,
+        picks: splitPicks,
+      }
+    }
+
+    return {
+      splitTotal,
+      ranking,
+      maxSingleTotal: maxWorstTotal,
+      bestOne,
+      bestTwo,
+      splitPicks,
+    }
   }, [cart])
 
   async function loadCategories() {
@@ -370,7 +486,9 @@ export default function App() {
 
   async function handleScrapeNow() {
     if (staticMode) {
-      setMessage('En la versión web pública los precios se actualizan cuando corrés el scraper y volvés a subir (firebase deploy).')
+      setMessage(
+        'En la versión web pública los precios se actualizan cuando corrés el scraper y volvés a subir.',
+      )
       return
     }
     setScraping(true)
@@ -435,6 +553,43 @@ export default function App() {
     return copy
   }, [products, sortBy])
 
+  // Agrupar productos en estantes físicos por pasillo/categoría
+  const shelfGroups = useMemo(() => {
+    if (sortedProducts.length === 0) return []
+    const groupsMap = {}
+    for (const p of sortedProducts) {
+      const cat = p.category || 'Almacén General'
+      if (!groupsMap[cat]) groupsMap[cat] = []
+      groupsMap[cat].push(p)
+    }
+    return Object.entries(groupsMap).map(([title, items], idx) => ({
+      title,
+      aisleNumber: idx + 1,
+      items,
+    }))
+  }, [sortedProducts])
+
+  // Ticker de mayores brechas del día
+  const tickerText = useMemo(() => {
+    const source = allCatalogProducts.length > 0 ? allCatalogProducts : products
+    const topDeals = [...source]
+      .filter((p) => p.savings_pct > 0 && p.offers && p.offers.length > 1)
+      .sort((a, b) => b.savings_pct - a.savings_pct)
+      .slice(0, 4)
+
+    if (topDeals.length === 0) {
+      return 'Comparando precios en tiempo real entre supermercados de Montevideo · Tocá cualquier punto de la barra para comparar'
+    }
+
+    return topDeals
+      .map((p) => {
+        const minO = p.offers[0]
+        const maxO = p.offers[p.offers.length - 1]
+        return `${p.name.slice(0, 32)}: ${formatUYU(minO.price)} en ${minO.supermarket_name} vs ${formatUYU(maxO.price)} en ${maxO.supermarket_name} (-${p.savings_pct}%)`
+      })
+      .join('  ·  ')
+  }, [allCatalogProducts, products])
+
   const filteredRecipes = useMemo(() => {
     const q = recipeQuery.trim().toLowerCase()
     return recipes.filter((r) => {
@@ -469,7 +624,10 @@ export default function App() {
             const text = `${p.name || ''} ${p.unit_size || ''}`.toLowerCase()
             return kws.every((kw) => text.includes(kw))
           })
-          .sort((a, b) => (b.offers?.length || 0) - (a.offers?.length || 0) || a.min_price - b.min_price)[0]
+          .sort(
+            (a, b) =>
+              (b.offers?.length || 0) - (a.offers?.length || 0) || a.min_price - b.min_price,
+          )[0]
 
       const match = findBest(entry.keywords) || findBest(entry.fallback)
       if (match) {
@@ -515,15 +673,38 @@ export default function App() {
     setActiveTab('shop')
   }
 
+  const activeCartTotal =
+    cartStrategy === 'one'
+      ? cartSummary.bestOne?.total || cartSummary.splitTotal
+      : cartStrategy === 'two'
+        ? cartSummary.bestTwo?.total || cartSummary.splitTotal
+        : cartSummary.splitTotal
+
+  const activeCartSavings = Math.max(0, cartSummary.maxSingleTotal - activeCartTotal)
+
   return (
     <>
+      <div className="ticker-bar">
+        <div className="ticker-inner">
+          <div className="ticker-content">
+            <span className="ticker-badge">HOY EN MVD</span>
+            <span className="ticker-text" title={tickerText}>
+              {tickerText}
+            </span>
+          </div>
+        </div>
+      </div>
+
       <header className="topbar">
         <div className="topbar-inner">
           <div className="store-logo">
             <div className="store-icon">🛒</div>
             <div>
-              <div className="store-name">Súper Pepito</div>
-              <div className="store-sub">Montevideo · Siempre al mejor precio</div>
+              <div className="store-name-row">
+                <span className="store-name">Súper Pepito</span>
+                <span className="store-mvd-tag">MVD</span>
+              </div>
+              <div className="store-sub">Almacén comparador · Góndola + Ticket</div>
             </div>
           </div>
 
@@ -554,12 +735,12 @@ export default function App() {
           <div className="search-box">
             <svg
               className="search-icon"
-              width="18"
-              height="18"
+              width="16"
+              height="16"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2.2"
+              strokeWidth="2.4"
             >
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.3-4.3" />
@@ -569,8 +750,8 @@ export default function App() {
               type="text"
               placeholder={
                 activeTab === 'recipes'
-                  ? 'Buscar receta o ingrediente (ej. churros, tacos, atún)...'
-                  : '¿Qué producto buscás hoy? (ej. aceite, yerba, leche, arroz)...'
+                  ? 'Buscar receta o ingrediente...'
+                  : 'Buscar en la góndola (yerba, leche, aceite)...'
               }
               value={activeTab === 'recipes' ? recipeQuery : query}
               onChange={(e) =>
@@ -584,12 +765,12 @@ export default function App() {
           {activeTab === 'shop' && (
             <button className="btn-refresh" onClick={handleScrapeNow} disabled={scraping}>
               <span>{scraping ? '⏳' : '🔄'}</span>
-              {scraping ? 'Actualizando...' : 'Actualizar precios'}
+              {scraping ? 'Actualizando...' : 'Actualizar'}
             </button>
           )}
 
           <button type="button" className="btn-cart" onClick={() => setCartOpen(true)}>
-            <span>🛒 Changuito</span>
+            <span>🧾 Ticket</span>
             <span className="cart-count-pill">{cartCount}</span>
           </button>
         </div>
@@ -601,7 +782,8 @@ export default function App() {
             <div>
               <h1>🧺 Canasta Básica de Montevideo</h1>
               <p>
-                Selección automática de {basketData.items.length} productos esenciales comparados entre todos los supermercados para que sepas cuánto cuesta hoy el surtido básico.
+                Selección automática de {basketData.items.length} productos esenciales comparados
+                entre todos los supermercados para que sepas cuánto cuesta hoy el surtido básico.
               </p>
             </div>
             <div className="basket-total-box">
@@ -613,30 +795,38 @@ export default function App() {
                 onClick={loadBasketToCart}
                 disabled={basketData.items.length === 0}
               >
-                + Cargar toda la canasta al changuito
+                + Cargar canasta al ticket
               </button>
             </div>
           </section>
 
           {basketData.ranking.length > 0 && (
             <>
-              <h2 className="section-title" style={{ marginBottom: 12 }}>
-                🏪 Comparativa comprando la canasta en un solo súper
-              </h2>
+              <div className="shelf-header">
+                <h2 className="shelf-aisle-sign">
+                  🏪 Comparativa comprando la canasta en un solo súper
+                </h2>
+              </div>
               <div className="basket-ranking">
                 {basketData.ranking.slice(0, 6).map((sup, idx) => (
                   <div
                     key={sup.slug}
                     className={`basket-rank-card ${idx === 0 ? 'winner' : ''}`}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
                       <strong>{sup.name}</strong>
                       {idx === 0 && <span className="best-tag">Más barato</span>}
                     </div>
                     <div style={{ fontSize: '1.25rem', fontWeight: 800 }}>
                       {formatUYU(sup.total)}
                     </div>
-                    <span style={{ fontSize: '0.78rem', opacity: 0.8 }}>
+                    <span style={{ fontSize: '0.74rem', opacity: 0.8 }}>
                       {sup.count}/{basketData.items.length} productos disponibles
                     </span>
                   </div>
@@ -659,11 +849,13 @@ export default function App() {
               )
             })}
           </div>
+          <div className="shelf-plank" />
         </main>
       ) : activeTab === 'recipes' ? (
         <>
           <nav className="aisles-bar" aria-label="Categorías de recetas">
             <div className="aisles-inner">
+              <span className="aisle-prefix">Recetario:</span>
               <button
                 type="button"
                 className={`aisle-pill ${recipeCategory === '' ? 'active' : ''}`}
@@ -707,7 +899,11 @@ export default function App() {
                     <div className="card-brand-row">
                       <span className="card-brand">{rec.category}</span>
                       <span className="card-size">
-                        {rec.type === 'image' ? 'Imagen' : rec.type === 'pdf' ? 'PDF' : 'Google Drive'}
+                        {rec.type === 'image'
+                          ? 'Imagen'
+                          : rec.type === 'pdf'
+                            ? 'PDF'
+                            : 'Google Drive'}
                       </span>
                     </div>
                     <h2 className="card-title">{rec.title}</h2>
@@ -716,7 +912,14 @@ export default function App() {
 
                   {rec.ingredients && rec.ingredients.length > 0 && (
                     <div>
-                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: 6 }}>
+                      <div
+                        style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          fontFamily: 'var(--mono)',
+                          marginBottom: 6,
+                        }}
+                      >
                         Ver precios de ingredientes:
                       </div>
                       <div className="ing-chips">
@@ -749,231 +952,351 @@ export default function App() {
         </>
       ) : (
         <>
-
-      <nav className="aisles-bar" aria-label="Góndolas">
-        <div className="aisles-inner">
-          <button
-            type="button"
-            className={`aisle-pill ${selectedCategory === '' ? 'active' : ''}`}
-            onClick={() => setSelectedCategory('')}
-          >
-            Todos los productos
-          </button>
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              className={`aisle-pill ${selectedCategory === cat ? 'active' : ''}`}
-              onClick={() => setSelectedCategory(cat)}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-      </nav>
-
-      <main className="container">
-        <div className="quick-chips">
-          <span className="quick-label">Góndolas rápidas:</span>
-          {QUICK_SEARCHES.map((term) => (
-            <button
-              key={term}
-              type="button"
-              className={`chip ${query.toLowerCase() === term.toLowerCase() ? 'active' : ''}`}
-              onClick={() =>
-                setQuery(query.toLowerCase() === term.toLowerCase() ? '' : term)
-              }
-            >
-              {term}
-            </button>
-          ))}
-          {(query || selectedCategory || selectedBrand) && (
-            <button
-              type="button"
-              className="chip"
-              onClick={() => {
-                setQuery('')
-                setSelectedCategory('')
-                setSelectedBrand('')
-              }}
-            >
-              ✕ Ver todo
-            </button>
-          )}
-        </div>
-
-        {message && <div className="status-banner">{message}</div>}
-
-        <div className="toolbar">
-          <div className="toolbar-left">
-            <h1 className="section-title">
-              {query.trim()
-                ? `Resultados para "${query.trim()}"`
-                : selectedCategory || 'Catálogo de productos'}
-            </h1>
-            <span className="results-badge">{sortedProducts.length} productos</span>
-          </div>
-
-          <div className="toolbar-filters">
-            <select
-              className="sort-select"
-              value={selectedBrand}
-              onChange={(e) => setSelectedBrand(e.target.value)}
-              aria-label="Filtrar por marca"
-            >
-              <option value="">Todas las marcas</option>
-              {brands.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
+          <nav className="aisles-bar" aria-label="Pasillos">
+            <div className="aisles-inner">
+              <span className="aisle-prefix">Pasillos:</span>
+              <button
+                type="button"
+                className={`aisle-pill ${selectedCategory === '' ? 'active' : ''}`}
+                onClick={() => setSelectedCategory('')}
+              >
+                Todos los pasillos
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`aisle-pill ${selectedCategory === cat ? 'active' : ''}`}
+                  onClick={() => setSelectedCategory(cat)}
+                >
+                  {cat}
+                </button>
               ))}
-            </select>
+            </div>
+          </nav>
 
-            <select
-              className="sort-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              aria-label="Ordenar productos"
-            >
-              <option value="min_price">Ordenar: Menor precio</option>
-              <option value="unit_price">Ordenar: Menor precio por kg/L</option>
-              <option value="savings">Ordenar: Mayor ahorro</option>
-              <option value="name">Ordenar: Nombre A-Z</option>
-            </select>
-          </div>
-        </div>
+          <main className="container">
+            <div className="quick-chips">
+              <span className="quick-label">Búsqueda rápida:</span>
+              {QUICK_SEARCHES.map((term) => (
+                <button
+                  key={term}
+                  type="button"
+                  className={`chip ${query.toLowerCase() === term.toLowerCase() ? 'active' : ''}`}
+                  onClick={() =>
+                    setQuery(query.toLowerCase() === term.toLowerCase() ? '' : term)
+                  }
+                >
+                  {term}
+                </button>
+              ))}
+              {(query || selectedCategory || selectedBrand) && (
+                <button
+                  type="button"
+                  className="chip"
+                  onClick={() => {
+                    setQuery('')
+                    setSelectedCategory('')
+                    setSelectedBrand('')
+                  }}
+                >
+                  ✕ Ver todo
+                </button>
+              )}
+            </div>
 
-        {loading ? (
-          <div className="empty">Cargando góndola...</div>
-        ) : sortedProducts.length === 0 ? (
-          <div className="empty">
-            No encontramos productos con ese nombre. Probá buscar <strong>aceite</strong>,{' '}
-            <strong>yerba</strong> o <strong>leche</strong>.
-          </div>
-        ) : (
-          <div className="grid">
-            {sortedProducts.map((product) => {
-              const inCart = cart.find((c) => c.id === product.id)
-              return (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  cartQty={inCart ? inCart.qty : 0}
-                  onAdd={addToCart}
-                  onChangeQty={updateCartQty}
-                />
-              )
-            })}
-          </div>
-        )}
+            {message && <div className="status-banner">{message}</div>}
 
-        <footer className="footer">
-          Súper Pepito · Comparador de precios en Montevideo (UYU). Usá las flechas ‹ › en cada producto para comparar otros supermercados.
-        </footer>
-      </main>
+            <div className="toolbar">
+              <div className="toolbar-left">
+                <h1 className="section-title">
+                  {query.trim()
+                    ? `Resultados para "${query.trim()}"`
+                    : selectedCategory || 'Góndola completa'}
+                </h1>
+                <span className="results-badge">{sortedProducts.length} productos</span>
+              </div>
+
+              <div className="toolbar-filters">
+                <select
+                  className="sort-select"
+                  value={selectedBrand}
+                  onChange={(e) => setSelectedBrand(e.target.value)}
+                  aria-label="Filtrar por marca"
+                >
+                  <option value="">Todas las marcas</option>
+                  {brands.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="sort-select"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  aria-label="Ordenar productos"
+                >
+                  <option value="min_price">Ordenar: Menor precio</option>
+                  <option value="unit_price">Ordenar: Menor precio por kg/L</option>
+                  <option value="savings">Ordenar: Mayor ahorro</option>
+                  <option value="name">Ordenar: Nombre A-Z</option>
+                </select>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="empty">Ordenando los estantes de la góndola...</div>
+            ) : sortedProducts.length === 0 ? (
+              <div className="empty">
+                No hay productos en este estante. Probá buscar <strong>aceite</strong>,{' '}
+                <strong>yerba</strong> o <strong>leche</strong>.
+              </div>
+            ) : (
+              <div className="shelves-stack">
+                {shelfGroups.map((group) => (
+                  <section key={group.title}>
+                    <div className="shelf-header">
+                      <span className="shelf-aisle-sign">
+                        Pasillo {group.aisleNumber} · {group.title}
+                      </span>
+                      <span className="shelf-count">
+                        {group.items.length} en estante
+                      </span>
+                    </div>
+
+                    <div className="grid">
+                      {group.items.map((product) => {
+                        const inCart = cart.find((c) => c.id === product.id)
+                        return (
+                          <ProductCard
+                            key={product.id}
+                            product={product}
+                            cartQty={inCart ? inCart.qty : 0}
+                            onAdd={addToCart}
+                            onChangeQty={updateCartQty}
+                          />
+                        )
+                      })}
+                    </div>
+
+                    <div className="shelf-plank" />
+                  </section>
+                ))}
+              </div>
+            )}
+
+            <footer className="footer">
+              Súper Pepito · Almacén comparador de Montevideo (UYU). Tocá los puntos de color en
+              cada barra de precios para comparar supermercados al instante.
+            </footer>
+          </main>
         </>
       )}
 
       {cartOpen && (
         <div className="drawer-backdrop" onClick={() => setCartOpen(false)}>
-          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="drawer-header">
-              <h2>🛒 Tu Changuito ({cartCount})</h2>
-              <button
-                type="button"
-                className="drawer-close"
-                onClick={() => setCartOpen(false)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="drawer-body">
-              {cart.length === 0 ? (
-                <div className="empty">
-                  Tu changuito está vacío. Agregá productos desde la góndola para comparar en qué supermercado te sale más barato el surtido.
+          <aside className="receipt-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="receipt-edge-top" />
+            <div className="receipt-paper">
+              <div className="drawer-header">
+                <div>
+                  <div className="drawer-header-sub">Ticket Comparativo · MVD</div>
+                  <h2>🧾 Tu Changuito ({cartCount})</h2>
                 </div>
-              ) : (
-                <>
-                  {cart.map((item) => (
-                    <div key={item.id} className="cart-item">
-                      <div className="cart-item-info">
-                        <div className="cart-item-name" title={item.name}>
-                          {item.name}
-                        </div>
-                        <div className="cart-item-meta">
-                          Desde {formatUYU(item.min_price)} · {item.cheapest_supermarket}
-                        </div>
-                      </div>
-                      <div className="cart-item-actions">
-                        <button
-                          type="button"
-                          className="mini-btn"
-                          onClick={() => updateCartQty(item.id, item.qty - 1)}
-                        >
-                          −
-                        </button>
-                        <strong>{item.qty}</strong>
-                        <button
-                          type="button"
-                          className="mini-btn"
-                          onClick={() => updateCartQty(item.id, item.qty + 1)}
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="split-box">
-                    <strong>💡 Compra inteligente (eligiendo el más barato de cada uno):</strong>
-                    <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
-                      {formatUYU(cartSummary.splitTotal)}
-                    </div>
-                    {cartSummary.maxSingleTotal > cartSummary.splitTotal && (
-                      <div style={{ marginTop: 2 }}>
-                        Ahorrás{' '}
-                        <strong>
-                          {formatUYU(cartSummary.maxSingleTotal - cartSummary.splitTotal)}
-                        </strong>{' '}
-                        frente al súper más caro.
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="compare-box">
-                    <h3 className="compare-title">🏪 Comprando todo en un solo súper</h3>
-                    {cartSummary.ranking.map((sup, idx) => (
-                      <div
-                        key={sup.slug}
-                        className={`super-rank-row ${idx === 0 ? 'winner' : ''}`}
-                      >
-                        <div>
-                          <span>{sup.name}</span>{' '}
-                          <span style={{ fontSize: '0.74rem', opacity: 0.8 }}>
-                            ({sup.matchedItems}/{cart.length} prod.)
-                          </span>
-                        </div>
-                        <strong>{formatUYU(sup.total)}</strong>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {cart.length > 0 && (
-              <div className="drawer-footer">
                 <button
                   type="button"
-                  className="clear-cart-btn"
-                  onClick={() => setCart([])}
+                  className="drawer-close"
+                  onClick={() => setCartOpen(false)}
+                  aria-label="Cerrar ticket"
                 >
-                  Vaciar changuito
+                  ✕
                 </button>
-                <strong>Mejor total: {formatUYU(cartSummary.splitTotal)}</strong>
               </div>
-            )}
+
+              <div className="drawer-body">
+                {cart.length === 0 ? (
+                  <div className="empty">
+                    Tu ticket está vacío. Agregá productos desde los estantes con{' '}
+                    <strong>+ Ticket</strong> para calcular en qué súper te conviene comprar.
+                  </div>
+                ) : (
+                  <>
+                    <div className="strategy-box">
+                      <div className="strategy-title">
+                        <span>Estrategia de compra</span>
+                        <span style={{ color: 'var(--stamp-green)' }}>EN VIVO</span>
+                      </div>
+                      <div className="strategy-grid">
+                        <button
+                          type="button"
+                          className={`strategy-btn ${cartStrategy === 'one' ? 'active' : ''}`}
+                          onClick={() => setCartStrategy('one')}
+                        >
+                          🏪 1 Súper
+                          <span className="strategy-sub">
+                            {cartSummary.bestOne
+                              ? `${cartSummary.bestOne.name}: ${formatUYU(cartSummary.bestOne.total)}`
+                              : '$ 0'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className={`strategy-btn ${cartStrategy === 'two' ? 'active' : ''}`}
+                          onClick={() => setCartStrategy('two')}
+                        >
+                          ⚡ 2 Súpers
+                          <span className="strategy-sub">
+                            {cartSummary.bestTwo
+                              ? formatUYU(cartSummary.bestTwo.total)
+                              : '$ 0'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className={`strategy-btn ${cartStrategy === 'split' ? 'active' : ''}`}
+                          onClick={() => setCartStrategy('split')}
+                        >
+                          🎯 Libre
+                          <span className="strategy-sub">
+                            {formatUYU(cartSummary.splitTotal)}
+                          </span>
+                        </button>
+                      </div>
+                      <p className="strategy-explain">
+                        {cartStrategy === 'two' && cartSummary.bestTwo ? (
+                          <>
+                            Dividiendo entre{' '}
+                            <strong>{cartSummary.bestTwo.pair.join(' + ')}</strong>
+                            {cartSummary.bestOne &&
+                            cartSummary.bestOne.total > cartSummary.bestTwo.total ? (
+                              <>
+                                {' '}
+                                ahorrás{' '}
+                                <strong>
+                                  {formatUYU(
+                                    cartSummary.bestOne.total - cartSummary.bestTwo.total,
+                                  )}
+                                </strong>{' '}
+                                frente a comprar todo en {cartSummary.bestOne.name}.
+                              </>
+                            ) : (
+                              '.'
+                            )}
+                          </>
+                        ) : cartStrategy === 'one' && cartSummary.bestOne ? (
+                          <>
+                            Comprando cómodo todo en{' '}
+                            <strong>{cartSummary.bestOne.name}</strong> (
+                            {cartSummary.bestOne.matchedItems}/{cart.length} prod.).
+                          </>
+                        ) : (
+                          <>Eligiendo el precio más bajo producto por producto sin límite de súpers.</>
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="cart-list">
+                      {cart.map((item) => {
+                        const offers = item.offers || []
+                        let chosenOffer = offers[0]
+                        if (cartStrategy === 'one' && cartSummary.bestOne) {
+                          chosenOffer =
+                            offers.find(
+                              (o) => o.supermarket_slug === cartSummary.bestOne.slug,
+                            ) || offers[0]
+                        } else if (
+                          cartStrategy === 'two' &&
+                          cartSummary.bestTwo?.picks?.[item.id]
+                        ) {
+                          chosenOffer = cartSummary.bestTwo.picks[item.id]
+                        }
+                        const dot =
+                          SUPERMARKET_COLORS[chosenOffer?.supermarket_slug] || '#64748b'
+
+                        return (
+                          <div key={item.id} className="cart-item">
+                            <div className="cart-item-info">
+                              <div className="cart-item-name" title={item.name}>
+                                {item.name}
+                              </div>
+                              <div className="cart-item-meta">
+                                <span
+                                  className="super-dot"
+                                  style={{ backgroundColor: dot }}
+                                />
+                                <span>
+                                  {chosenOffer?.supermarket_name || item.cheapest_supermarket} ·{' '}
+                                  {formatUYU(chosenOffer?.price ?? item.min_price)} c/u
+                                </span>
+                              </div>
+                            </div>
+                            <div className="cart-item-actions">
+                              <button
+                                type="button"
+                                className="mini-btn"
+                                onClick={() => updateCartQty(item.id, item.qty - 1)}
+                              >
+                                −
+                              </button>
+                              <strong>{item.qty}</strong>
+                              <button
+                                type="button"
+                                className="mini-btn"
+                                onClick={() => updateCartQty(item.id, item.qty + 1)}
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    <div className="compare-box">
+                      <h3 className="compare-title">🏪 Ranking en un solo súper</h3>
+                      {cartSummary.ranking.slice(0, 6).map((sup, idx) => (
+                        <div
+                          key={sup.slug}
+                          className={`super-rank-row ${idx === 0 ? 'winner' : ''}`}
+                        >
+                          <div>
+                            <span>{sup.name}</span>{' '}
+                            <span style={{ fontSize: '0.68rem', opacity: 0.75 }}>
+                              ({sup.matchedItems}/{cart.length})
+                            </span>
+                          </div>
+                          <strong>{formatUYU(sup.total)}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {cart.length > 0 && (
+                <div className="drawer-footer">
+                  <div className="receipt-total-row">
+                    <span style={{ fontSize: '0.78rem', fontWeight: 800 }}>TOTAL A PAGAR:</span>
+                    <span className="receipt-total-big">{formatUYU(activeCartTotal)}</span>
+                  </div>
+                  <div className="receipt-footer-actions">
+                    <div className="rubber-stamp">
+                      AHORRÁS {formatUYU(activeCartSavings)}
+                    </div>
+                    <button
+                      type="button"
+                      className="clear-cart-btn"
+                      onClick={() => setCart([])}
+                    >
+                      Vaciar ticket
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="receipt-edge-bottom" />
           </aside>
         </div>
       )}
