@@ -74,6 +74,33 @@ def init_db(db_path: Path = DB_PATH) -> None:
                 finished_at TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS scrape_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                started_at TEXT NOT NULL,
+                finished_at TEXT,
+                status TEXT NOT NULL,
+                total_tasks INTEGER NOT NULL DEFAULT 0,
+                completed_tasks INTEGER NOT NULL DEFAULT 0,
+                items_downloaded INTEGER NOT NULL DEFAULT 0,
+                error_count INTEGER NOT NULL DEFAULT 0,
+                uploaded INTEGER NOT NULL DEFAULT 0,
+                upload_message TEXT DEFAULT '',
+                supermarkets_json TEXT NOT NULL DEFAULT '[]',
+                queries_json TEXT NOT NULL DEFAULT '[]'
+            );
+
+            CREATE TABLE IF NOT EXISTS scrape_checkpoints (
+                session_id INTEGER NOT NULL,
+                supermarket_slug TEXT NOT NULL,
+                query TEXT NOT NULL,
+                status TEXT NOT NULL,
+                items_found INTEGER NOT NULL DEFAULT 0,
+                error_message TEXT DEFAULT '',
+                completed_at TEXT NOT NULL,
+                PRIMARY KEY (session_id, supermarket_slug, query),
+                FOREIGN KEY (session_id) REFERENCES scrape_sessions(id) ON DELETE CASCADE
+            );
+
             CREATE INDEX IF NOT EXISTS idx_products_norm ON products(normalized_name);
             CREATE INDEX IF NOT EXISTS idx_offers_price ON offers(price);
             CREATE INDEX IF NOT EXISTS idx_offers_product ON offers(product_id);
@@ -96,6 +123,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
             ("marmatu", "Marmatu", "https://www.congeladosmarmatu.com.uy", "Montevideo"),
             ("portisur", "Portisur", "https://www.portisur.com.uy", "Montevideo"),
             ("glacial", "Glacial", "https://glacial.com.uy", "Montevideo"),
+            ("quesur", "Quesur", "https://quesur.com.uy", "Montevideo"),
         ]
         conn.executemany(
             """
@@ -806,3 +834,132 @@ def upsert_offer(
             "INSERT INTO price_history (offer_id, price, recorded_at) VALUES (?, ?, ?)",
             (offer_id, float(price), now),
         )
+
+
+def create_scrape_session(conn: sqlite3.Connection, supermarkets: list[str], queries: list[str]) -> int:
+    """Crea una nueva sesión de scraping con su total de tareas."""
+    import json
+
+    total_tasks = len(supermarkets) * len(queries)
+    cur = conn.execute(
+        """
+        INSERT INTO scrape_sessions (
+            started_at, status, total_tasks, completed_tasks,
+            items_downloaded, error_count, supermarkets_json, queries_json
+        )
+        VALUES (?, 'running', ?, 0, 0, 0, ?, ?)
+        """,
+        (
+            utc_now_iso(),
+            total_tasks,
+            json.dumps(supermarkets, ensure_ascii=False),
+            json.dumps(queries, ensure_ascii=False),
+        ),
+    )
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def get_latest_resumable_session(conn: sqlite3.Connection) -> Optional[dict]:
+    """Devuelve la última sesión incompleta que puede reanudarse."""
+    import json
+
+    row = conn.execute(
+        """
+        SELECT * FROM scrape_sessions
+        WHERE status IN ('running', 'paused', 'interrupted')
+          AND completed_tasks < total_tasks
+        ORDER BY id DESC
+        LIMIT 1
+        """
+    ).fetchone()
+    if not row:
+        return None
+    data = dict(row)
+    data["supermarkets"] = json.loads(data.get("supermarkets_json") or "[]")
+    data["queries"] = json.loads(data.get("queries_json") or "[]")
+    return data
+
+
+def get_completed_checkpoints(conn: sqlite3.Connection, session_id: int) -> set[tuple[str, str]]:
+    """Devuelve el conjunto de (supermarket_slug, query) ya completados en una sesión."""
+    rows = conn.execute(
+        "SELECT supermarket_slug, query FROM scrape_checkpoints WHERE session_id = ?",
+        (session_id,),
+    ).fetchall()
+    return {(r["supermarket_slug"], r["query"]) for r in rows}
+
+
+def record_checkpoint(
+    conn: sqlite3.Connection,
+    session_id: int,
+    supermarket_slug: str,
+    query: str,
+    status: str,
+    items_found: int,
+    error_message: str = "",
+) -> None:
+    """Guarda el avance de una tarea (supermercado, búsqueda) y actualiza la sesión."""
+    conn.execute(
+        """
+        INSERT OR REPLACE INTO scrape_checkpoints (
+            session_id, supermarket_slug, query, status, items_found, error_message, completed_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (session_id, supermarket_slug, query, status, items_found, error_message[:500], utc_now_iso()),
+    )
+    is_err = 1 if status != "ok" else 0
+    conn.execute(
+        """
+        UPDATE scrape_sessions
+        SET completed_tasks = (
+                SELECT COUNT(*) FROM scrape_checkpoints WHERE session_id = ?
+            ),
+            items_downloaded = (
+                SELECT COALESCE(SUM(items_found), 0) FROM scrape_checkpoints WHERE session_id = ?
+            ),
+            error_count = error_count + ?
+        WHERE id = ?
+        """,
+        (session_id, session_id, is_err, session_id),
+    )
+    conn.commit()
+
+
+def finish_scrape_session(conn: sqlite3.Connection, session_id: int, status: str) -> None:
+    """Actualiza el estado final (o pausado) de una sesión."""
+    finished_at = utc_now_iso() if status in ("completed", "error") else None
+    conn.execute(
+        """
+        UPDATE scrape_sessions
+        SET status = ?, finished_at = COALESCE(?, finished_at)
+        WHERE id = ?
+        """,
+        (status, finished_at, session_id),
+    )
+    conn.commit()
+
+
+def mark_session_uploaded(conn: sqlite3.Connection, session_id: int, uploaded: int, message: str = "") -> None:
+    """Registra si los datos de la sesión fueron subidos a la web."""
+    conn.execute(
+        "UPDATE scrape_sessions SET uploaded = ?, upload_message = ? WHERE id = ?",
+        (uploaded, message[:300], session_id),
+    )
+    conn.commit()
+
+
+def list_scrape_sessions(conn: sqlite3.Connection, limit: int = 50) -> list[dict]:
+    """Lista el historial de sesiones de scraping."""
+    rows = conn.execute(
+        """
+        SELECT id, started_at, finished_at, status, total_tasks, completed_tasks,
+               items_downloaded, error_count, uploaded, upload_message
+        FROM scrape_sessions
+        ORDER BY id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+    return [dict(r) for r in rows]

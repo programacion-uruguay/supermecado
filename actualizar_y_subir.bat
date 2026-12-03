@@ -1,14 +1,16 @@
 @echo off
 title Actualizar Precios Montevideo y Subir a GitHub
 cd /d "%~dp0"
+set "AUTO_MODE=0"
+if /i "%~1"=="--auto" set "AUTO_MODE=1"
 
 echo ==================================================
-echo 1/4 - Extrayendo precios actualizados (9 supermercados)...
+echo 1/4 - Extrayendo precios actualizados...
 echo ==================================================
 .\.venv\Scripts\python.exe -m scraper.run
 if errorlevel 1 (
     echo [ERROR] Fallo el scraper.
-    pause
+    if "%AUTO_MODE%"=="0" pause
     exit /b 1
 )
 
@@ -21,7 +23,7 @@ call npm run build
 if errorlevel 1 (
     echo [ERROR] Fallo la compilacion de la web.
     cd ..
-    pause
+    if "%AUTO_MODE%"=="0" pause
     exit /b 1
 )
 cd ..
@@ -44,11 +46,11 @@ if %errorlevel%==0 (
     git push origin main
     if errorlevel 1 (
         echo [ERROR] No se pudo subir a GitHub.
-        pause
+        if "%AUTO_MODE%"=="0" pause
         exit /b 1
     )
 )
 
 echo.
 echo Listo! Precios actualizados y subidos a GitHub.
-pause
+if "%AUTO_MODE%"=="0" pause

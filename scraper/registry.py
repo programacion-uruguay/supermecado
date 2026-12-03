@@ -1,4 +1,10 @@
-from .adapters import VtexAdapter, PlaywrightSearchAdapter, RedMarket5Adapter, SupermarketAdapter
+from .adapters import (
+    VtexAdapter,
+    PlaywrightSearchAdapter,
+    RedMarket5Adapter,
+    WooCommerceStoreAdapter,
+    SupermarketAdapter,
+)
 
 
 def get_adapters() -> dict[str, SupermarketAdapter]:
@@ -133,5 +139,10 @@ def get_adapters() -> dict[str, SupermarketAdapter]:
             card_selector="li.product, .product",
             title_selector=".woocommerce-loop-product__title, h2, h3",
             price_selector=".price ins .amount, .price .amount, .price",
+        ),
+        "quesur": WooCommerceStoreAdapter(
+            slug="quesur",
+            name="Quesur",
+            base_url="https://quesur.com.uy",
         ),
     }

@@ -16,6 +16,7 @@ const SUPERMARKET_COLORS = {
   marmatu: '#0d9488',
   portisur: '#4f46e5',
   glacial: '#0284c7',
+  quesur: '#d97706',
 }
 
 const QUICK_SEARCHES = ['Aceite', 'Yerba', 'Leche', 'Arroz', 'Fideos']

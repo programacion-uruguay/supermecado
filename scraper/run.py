@@ -1,7 +1,19 @@
 import argparse
 import asyncio
 import logging
-from .db import get_connection, init_db, upsert_offer, utc_now_iso
+import threading
+from typing import Callable, Optional
+from .db import (
+    create_scrape_session,
+    finish_scrape_session,
+    get_completed_checkpoints,
+    get_connection,
+    get_latest_resumable_session,
+    init_db,
+    record_checkpoint,
+    upsert_offer,
+    utc_now_iso,
+)
 from .registry import get_adapters
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -212,7 +224,15 @@ def seed_demo_data() -> int:
         logger.warning("No se pudo exportar catalog.json: %s", exc)
 
 
-async def scrape_once(queries: list[str], supermarkets: list[str] | None = None, limit: int = 15) -> None:
+async def scrape_once(
+    queries: list[str],
+    supermarkets: list[str] | None = None,
+    limit: int = 15,
+    session_id: Optional[int] = None,
+    resume_latest: bool = False,
+    stop_event: Optional[threading.Event] = None,
+    on_progress: Optional[Callable[[dict], None]] = None,
+) -> dict:
     init_db()
     adapters = get_adapters()
     selected = (
@@ -220,16 +240,63 @@ async def scrape_once(queries: list[str], supermarkets: list[str] | None = None,
         if supermarkets
         else adapters
     )
+    selected_slugs = list(selected.keys())
 
     conn = get_connection()
+    completed_set: set[tuple[str, str]] = set()
+    resumed_items = 0
     try:
+        if session_id is None and resume_latest:
+            pending = get_latest_resumable_session(conn)
+            if pending:
+                session_id = pending["id"]
+                if pending.get("supermarkets"):
+                    selected_slugs = [s for s in pending["supermarkets"] if s in adapters]
+                    selected = {s: adapters[s] for s in selected_slugs}
+                if pending.get("queries"):
+                    queries = pending["queries"]
+
+        if session_id is None:
+            session_id = create_scrape_session(conn, selected_slugs, queries)
+        else:
+            completed_set = get_completed_checkpoints(conn, session_id)
+            row = conn.execute(
+                "SELECT items_downloaded FROM scrape_sessions WHERE id = ?",
+                (session_id,),
+            ).fetchone()
+            resumed_items = int(row["items_downloaded"]) if row else 0
+            conn.execute(
+                "UPDATE scrape_sessions SET status = 'running' WHERE id = ?",
+                (session_id,),
+            )
+            conn.commit()
+
+        total_tasks = len(selected_slugs) * len(queries)
+        completed_tasks = len(completed_set)
+        session_items = resumed_items
+        interrupted = False
+
         for slug, adapter in selected.items():
+            if stop_event and stop_event.is_set():
+                interrupted = True
+                break
+
             started_at = utc_now_iso()
             total_items = 0
             error_msg = ""
             status = "ok"
 
             for q in queries:
+                if stop_event and stop_event.is_set():
+                    interrupted = True
+                    break
+
+                if (slug, q) in completed_set:
+                    continue
+
+                q_status = "ok"
+                q_items = 0
+                q_err = ""
                 try:
                     logger.info("[%s] Buscando '%s'...", slug, q)
                     items = await adapter.search(q, limit=limit)
@@ -251,24 +318,57 @@ async def scrape_once(queries: list[str], supermarkets: list[str] | None = None,
                             in_stock=p.in_stock,
                             image_url=p.image_url,
                         )
-                    total_items += len(items)
+                    q_items = len(items)
+                    total_items += q_items
                 except Exception as exc:
                     status = "partial_error"
+                    q_status = "error"
+                    q_err = str(exc)
                     error_msg += f"{q}: {exc}; "
                     logger.warning("[%s] Error buscando '%s': %s", slug, q, exc)
 
-            conn.execute(
-                """
-                INSERT INTO scrape_runs (supermarket_slug, status, items_found, error_message, started_at, finished_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (slug, status, total_items, error_msg[:500], started_at, utc_now_iso()),
-            )
-            conn.commit()
-            logger.info("[%s] Finalizado (%s): %d productos guardados.", slug, status, total_items)
+                record_checkpoint(conn, session_id, slug, q, q_status, q_items, q_err)
+                completed_tasks += 1
+                session_items += q_items
+                if on_progress:
+                    on_progress(
+                        {
+                            "session_id": session_id,
+                            "slug": slug,
+                            "query": q,
+                            "items_found": q_items,
+                            "status": q_status,
+                            "error": q_err,
+                            "completed_tasks": completed_tasks,
+                            "total_tasks": total_tasks,
+                            "items_downloaded": session_items,
+                        }
+                    )
+
+            if not interrupted and total_items > 0:
+                conn.execute(
+                    """
+                    INSERT INTO scrape_runs (supermarket_slug, status, items_found, error_message, started_at, finished_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (slug, status, total_items, error_msg[:500], started_at, utc_now_iso()),
+                )
+                conn.commit()
+                logger.info("[%s] Finalizado (%s): %d productos guardados.", slug, status, total_items)
+
+            if interrupted:
+                break
+
+        final_status = "paused" if interrupted else "completed"
+        finish_scrape_session(conn, session_id, final_status)
+    except Exception:
+        if session_id is not None:
+            finish_scrape_session(conn, session_id, "interrupted")
+        raise
     finally:
         conn.close()
 
+    exported = 0
     try:
         from .export_static import export_catalog
 
@@ -276,6 +376,15 @@ async def scrape_once(queries: list[str], supermarkets: list[str] | None = None,
         logger.info("Catálogo estático actualizado (%d productos).", exported)
     except Exception as exc:
         logger.warning("No se pudo exportar catalog.json: %s", exc)
+
+    return {
+        "session_id": session_id,
+        "status": final_status,
+        "completed_tasks": completed_tasks,
+        "total_tasks": total_tasks,
+        "items_downloaded": session_items,
+        "exported_count": exported,
+    }
 
 
 def run_scheduler(queries: list[str], supermarkets: list[str] | None, interval_hours: int) -> None:
