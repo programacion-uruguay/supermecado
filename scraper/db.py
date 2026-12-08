@@ -453,6 +453,14 @@ def infer_ingredient_and_diet_tags(title: str, category: str = "") -> tuple[str,
             ing_key = "panqueques"
         elif re.search(r"\b(tapa|empanada|copetin|pascualina)\b", t):
             ing_key = "tapas_empanadas"
+        elif re.search(r"\b(hojaldre)\b", t):
+            ing_key = "masa_hojaldre"
+        elif re.search(r"\b(masa madre)\b", t):
+            ing_key = "masa_madre"
+        elif re.search(r"\b(vainilla|vainillas|soletilla|savoiardi|pavesini)\b", t) and not re.search(r"\b(helado|yogur|esencia|postre|flan)\b", t):
+            ing_key = "vainillas"
+        elif re.search(r"\b(pandoro|panettone)\b", t):
+            ing_key = "pandoro"
         elif re.search(r"\b(noqui|ñoqui|raviol|sorrentino|capelet)\b", t):
             ing_key = "pasta_fresca"
         elif re.search(r"\b(fideo|tallarin|spaghetti|espagueti|fettuccini|tirabuzon|penne|mostachol|macarron|rigatoni|caracol|moñito|codito|dedalito|nido)\b", t):
@@ -504,6 +512,14 @@ def infer_ingredient_and_diet_tags(title: str, category: str = "") -> tuple[str,
             ing_key = "carne_vacuna"
         elif re.search(r"\b(cerdo|bondiola|costilla|solomillo)\b", t):
             ing_key = "cerdo"
+        elif re.search(r"\b(salchicha|salchichas|frankfurter|frankfurters)\b", t):
+            ing_key = "salchichas"
+        elif re.search(r"\b(speck)\b", t):
+            ing_key = "speck"
+        elif re.search(r"\b(mortadela)\b", t):
+            ing_key = "mortadela"
+        elif re.search(r"\b(salame|salami)\b", t):
+            ing_key = "salame"
         elif re.search(r"\b(chorizo)\b", t):
             ing_key = "chorizo"
         elif re.search(r"\b(panceta|bacon)\b", t):
@@ -518,6 +534,14 @@ def infer_ingredient_and_diet_tags(title: str, category: str = "") -> tuple[str,
             ing_key = "merluza"
         elif re.search(r"\b(atun)\b", t):
             ing_key = "atun"
+        elif re.search(r"\b(langostino|langostinos)\b", t):
+            ing_key = "langostinos"
+        elif re.search(r"\b(calamar|calamares|rabas)\b", t):
+            ing_key = "calamares"
+        elif re.search(r"\b(pulpo)\b", t):
+            ing_key = "pulpo"
+        elif re.search(r"\b(almeja|almejas)\b", t):
+            ing_key = "almejas"
         elif re.search(r"\b(camaron|marisco|mejillon)\b", t):
             ing_key = "camarones"
         elif re.search(r"\b(anchoa)\b", t):
@@ -537,20 +561,42 @@ def infer_ingredient_and_diet_tags(title: str, category: str = "") -> tuple[str,
             ing_key = "mayonesa"
         elif re.search(r"\b(mostaza)\b", t):
             ing_key = "mostaza"
+        elif re.search(r"\b(ketchup)\b", t):
+            ing_key = "ketchup"
+        elif re.search(r"\b(salsa de soja|soja)\b", t) and re.search(r"\bsalsa\b", t):
+            ing_key = "salsa_soja"
+        elif re.search(r"\b(bechamel)\b", t):
+            ing_key = "salsa_bechamel"
         elif re.search(r"\b(extracto.*tomate)\b", t):
             ing_key = "extracto_tomate"
         elif re.search(r"\b(pulpa de tomate|pure de tomate|salsa de tomate|tomate triturado|tomate perita en lata)\b", t):
             ing_key = "pulpa_tomate_sin_azucar" if is_sf else "pulpa_tomate"
         elif re.search(r"\b(caldo)\b", t):
             ing_key = "caldo"
+        elif re.search(r"\b(nutella|crema de avellanas|pasta.*avellanas)\b", t):
+            ing_key = "nutella"
+        elif re.search(r"\b(crema pastelera)\b", t):
+            ing_key = "crema_pastelera"
+        elif re.search(r"\b(gelatina)\b", t) and not re.search(r"\bgomitas\b", t):
+            ing_key = "gelatina"
+        elif re.search(r"\b(vainillina|esencia de vainilla|extracto de vainilla)\b", t):
+            ing_key = "vainillina"
         elif re.search(r"\b(mermelada)\b", t):
             ing_key = "mermelada_sin_azucar" if is_sf else "mermelada"
         elif re.search(r"\b(membrillo)\b", t):
             ing_key = "membrillo"
         elif re.search(r"\b(coco rallado|coco)\b", t):
             ing_key = "coco_rallado"
+        elif re.search(r"\b(cafe)\b", t):
+            ing_key = "cafe"
+        elif re.search(r"\b(ron)\b", t):
+            ing_key = "ron"
+        elif re.search(r"\b(marsala)\b", t):
+            ing_key = "marsala"
         elif re.search(r"\b(vino)\b", t):
             ing_key = "vino"
+        elif re.search(r"\b(agua)\b", t) and not re.search(r"\b(lavandina|jane|oxigenada|micelar|tonica|saborizada|perfume)\b", t):
+            ing_key = "agua"
         elif re.search(r"\b(edulcorante|stevia|sucralosa|eritritol)\b", t):
             ing_key = "edulcorante"
             if "sin_azucar" not in tags:
@@ -561,6 +607,12 @@ def infer_ingredient_and_diet_tags(title: str, category: str = "") -> tuple[str,
             ing_key = "miel"
         elif re.search(r"\b(cacao|chocolate)\b", t):
             ing_key = "cacao"
+        elif re.search(r"\b(pasas de uva|pasa de uva|pasas)\b", t):
+            ing_key = "pasas_uva"
+        elif re.search(r"\b(pinon|pinones|piñon|piñones)\b", t):
+            ing_key = "pinones"
+        elif re.search(r"\b(pistacho|pistachos)\b", t):
+            ing_key = "pistachos"
         elif re.search(r"\b(nuez|nueces|almendra|avellana|castaña)\b", t):
             ing_key = "frutos_secos"
         elif re.search(r"\b(mani|pasta de mani)\b", t):
@@ -584,12 +636,20 @@ def infer_ingredient_and_diet_tags(title: str, category: str = "") -> tuple[str,
             ing_key = "boniato"
         elif re.search(r"\b(calabaza|zapallo|cabutia)\b", t):
             ing_key = "calabaza"
+        elif re.search(r"\b(chalota|echalote)\b", t):
+            ing_key = "chalota"
         elif re.search(r"\b(cebolla de verdeo|verdeo|puerro)\b", t):
             ing_key = "cebolla_verdeo"
         elif re.search(r"\b(cebolla)\b", t):
             ing_key = "cebolla"
         elif re.search(r"\b(ajo)\b", t):
             ing_key = "ajo"
+        elif re.search(r"\b(hinojo)\b", t):
+            ing_key = "hinojo"
+        elif re.search(r"\b(chaucha|chauchas)\b", t):
+            ing_key = "chauchas"
+        elif re.search(r"\b(alcaucil|alcauciles|alcachofa)\b", t):
+            ing_key = "alcauciles"
         elif re.search(r"\b(tomate seco)\b", t):
             ing_key = "tomates_secos"
         elif re.search(r"\b(tomate|cherry)\b", t):
@@ -608,7 +668,7 @@ def infer_ingredient_and_diet_tags(title: str, category: str = "") -> tuple[str,
             ing_key = "berenjena"
         elif re.search(r"\b(zapallito|zucchini)\b", t):
             ing_key = "zapallito"
-        elif re.search(r"\b(champinon|portobello|hongo)\b", t):
+        elif re.search(r"\b(champinon|portobello|hongo|seta|setas)\b", t):
             ing_key = "champinones"
         elif re.search(r"\b(esparrago)\b", t):
             ing_key = "esparragos"
@@ -616,6 +676,12 @@ def infer_ingredient_and_diet_tags(title: str, category: str = "") -> tuple[str,
             ing_key = "palta"
         elif re.search(r"\b(lechuga|rucula|repollo|pepino|apio)\b", t):
             ing_key = "verduras_hoja"
+        elif re.search(r"\b(arandano|arandanos)\b", t):
+            ing_key = "arandanos"
+        elif re.search(r"\b(higo|higos)\b", t):
+            ing_key = "higos"
+        elif re.search(r"\b(cereza|cerezas)\b", t):
+            ing_key = "cerezas"
         elif re.search(r"\b(limon|naranja|pomelo|manzana|banana|frutilla|frambuesa|durazno|ciruela|pera|anana|sandia|kiwi|uva)\b", t):
             ing_key = "frutas"
 
