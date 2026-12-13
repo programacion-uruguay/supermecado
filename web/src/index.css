@@ -2518,3 +2518,36 @@ select:focus-visible {
     font-size: 0.7rem;
   }
 }
+
+.toolbar-filters {
+  flex: 0 1 860px;
+  max-width: 100%;
+}
+
+.toolbar-filters .sort-select {
+  min-width: 0;
+}
+
+.toolbar-filters .brand-select {
+  flex: 1 1 175px;
+}
+
+.toolbar-filters .product-select {
+  flex: 2 1 310px;
+}
+
+.toolbar-filters .sort-order-select {
+  flex: 1 1 235px;
+}
+
+@media (max-width: 640px) {
+  .toolbar-filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .toolbar-filters .sort-select {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+}
