@@ -38,6 +38,12 @@ Para extraer precios reales desde las webs:
 python -m scraper.run --queries "yerba canarias" "leche conaprole" "arroz saman"
 ```
 
+Para probar una búsqueda en todos los supermercados sin tocar la base ni el catálogo habituales:
+```bash
+python -m scraper.run_catalog_test --queries pistachos
+```
+Este ejecutor separado consulta en serie, espera 2 segundos entre búsquedas y guarda un JSON en `data/test_runs/`. Acepta hasta 5 términos y 50 resultados por supermercado/término; procesa los resultados cargados por cada página, pero no avanza automáticamente por páginas siguientes.
+
 Para dejar el software **autoalimentándose cada 6 horas**:
 ```bash
 python -m scraper.run --schedule 6
