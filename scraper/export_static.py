@@ -111,7 +111,7 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
                     "id": prod["id"],
                     "ean": prod["ean"],
                     "name": prod["display_name"],
-                    "brand": brand or prod["brand"],
+                    "brand": brand,
                     "unit_size": prod["unit_size"],
                     "category": prod["category"],
                     "ingredient_key": prod["ingredient_key"] or "",

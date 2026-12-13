@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import brandMetadata from '../../shared/brand_metadata.json'
 
 const SUPERMARKET_COLORS = {
   tienda_inglesa: '#0284c7',
@@ -21,24 +22,50 @@ const SUPERMARKET_COLORS = {
 
 const QUICK_SEARCHES = ['Aceite', 'Yerba', 'Leche', 'Arroz', 'Fideos']
 const PRODUCTS_PER_PAGE = 24
-const CANONICAL_BRAND_NAMES = [
-  ['basso', 'Basso'],
-  ['dante', 'Dante'],
-  ['demas', 'Demas'],
-  ['emigrante', 'Emigrante'],
-  ['rio de la plata', 'Río de la Plata'],
-  ['sibarita', 'Sibarita'],
-  ['urzante', 'Urzante'],
-]
-
-function normalizeBrand(brand) {
-  const label = (brand || '').trim()
-  const normalized = label
+function normalizeBrandText(value) {
+  return (value || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('es-UY')
-  const canonical = CANONICAL_BRAND_NAMES.find(([name]) => normalized.includes(name))
-  return canonical ? canonical[1] : label
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+const KNOWN_BRANDS = [
+  ...brandMetadata.knownBrands.map((label) => ({ label, normalized: normalizeBrandText(label) })),
+  ...Object.entries(brandMetadata.brandAliases || {}).map(([alias, label]) => ({
+    label,
+    normalized: normalizeBrandText(alias),
+  })),
+]
+  .sort((a, b) => b.normalized.length - a.normalized.length)
+const PRODUCT_LIKE_BRAND_PREFIXES = new Set(
+  brandMetadata.productLikePrefixes.map((prefix) => normalizeBrandText(prefix)),
+)
+
+function findKnownBrand(value) {
+  const normalized = normalizeBrandText(value)
+  return (
+    KNOWN_BRANDS.find(
+      (brand) =>
+        normalized === brand.normalized ||
+        normalized.startsWith(`${brand.normalized} `) ||
+        normalized.endsWith(` ${brand.normalized}`) ||
+        normalized.includes(` ${brand.normalized} `),
+    )?.label || ''
+  )
+}
+
+function normalizeBrand(brand, productName = '') {
+  const label = (brand || '').trim()
+  const knownBrand = findKnownBrand(label)
+  if (knownBrand) return knownBrand
+  const firstWord = normalizeBrandText(label).split(' ', 1)[0]
+  if (PRODUCT_LIKE_BRAND_PREFIXES.has(firstWord)) {
+    return findKnownBrand(productName)
+  }
+  return label
 }
 
 function normalizeBrands(brandList) {
@@ -139,7 +166,9 @@ function ProductCard({ product, cartQty, onAdd, onChangeQty }) {
 
           <div className="card-info">
             <div className="card-brand-row">
-              <span className="card-brand">{normalizeBrand(product.brand) || 'Sin marca'}</span>
+              <span className="card-brand">
+                {normalizeBrand(product.brand, product.name) || 'Sin marca'}
+              </span>
               {product.unit_size && <span className="card-size">{product.unit_size}</span>}
             </div>
             <h2 className="card-title" title={product.name}>
@@ -543,13 +572,13 @@ export default function App() {
       const filtered = (staticCatalog.products || []).filter((p) => {
         if (qLower) {
           const inName = (p.name || '').toLowerCase().includes(qLower)
-          const inBrand = normalizeBrand(p.brand).toLowerCase().includes(qLower)
+          const inBrand = normalizeBrand(p.brand, p.name).toLowerCase().includes(qLower)
           if (!inName && !inBrand) return false
         }
         if (selectedCategory && p.category !== selectedCategory) return false
         if (
           selectedBrand &&
-          normalizeBrand(p.brand).toLocaleLowerCase('es-UY') !==
+          normalizeBrand(p.brand, p.name).toLocaleLowerCase('es-UY') !==
             normalizeBrand(selectedBrand).toLocaleLowerCase('es-UY')
         ) {
           return false
@@ -674,7 +703,9 @@ export default function App() {
     const brand = selectedBrand.trim().toLocaleLowerCase('es-UY')
     const articles = new Map()
     for (const product of products) {
-      if (normalizeBrand(product.brand).trim().toLocaleLowerCase('es-UY') !== brand) continue
+      if (
+        normalizeBrand(product.brand, product.name).trim().toLocaleLowerCase('es-UY') !== brand
+      ) continue
       const key = product.ingredient_key?.trim().toLocaleLowerCase('es-UY') || 'otros'
       const words = key === 'otros' ? [] : key.replace(/[_-]+/g, ' ').split(/\s+/)
       const label =
