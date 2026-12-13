@@ -19,6 +19,8 @@ Abrí `Abrir_App_Scraping.bat`. En el primer inicio prepara el entorno virtual, 
 
 La pestaña **Fallos / sin resultados** muestra el enlace y el término de cada búsqueda que no funcionó o no encontró productos. Desde ahí podés abrir el enlace, corregir el término y reintentar solo ese supermercado.
 
+Para administrar búsquedas de prueba separadas por supermercado, abrí `Abrir_Control_Pruebas.bat`. La lista empieza vacía: agregá o quitá términos para cada tienda, y luego probá solo la seleccionada o todas las que tengan búsquedas guardadas. La configuración queda en `data/test_queries_by_supermarket.json`; esta herramienta no modifica el catálogo ni la configuración del scraper habitual.
+
 ### 1. Instalar dependencias de Python
 ```bash
 python -m venv .venv
@@ -42,7 +44,13 @@ Para probar una búsqueda en todos los supermercados sin tocar la base ni el cat
 ```bash
 python -m scraper.run_catalog_test --queries pistachos
 ```
-Este ejecutor separado consulta en serie, espera 2 segundos entre búsquedas y guarda un JSON en `data/test_runs/`. Acepta hasta 5 términos y 50 resultados por supermercado/término; procesa los resultados cargados por cada página, pero no avanza automáticamente por páginas siguientes.
+Este ejecutor separado consulta en serie, espera 2 segundos entre búsquedas y guarda un JSON en `data/test_runs/`. Acepta hasta 5 términos globales y 50 resultados por supermercado/término; procesa los resultados cargados por cada página, pero no avanza automáticamente por páginas siguientes.
+
+Para ejecutar los términos guardados individualmente para cada supermercado:
+```bash
+python -m scraper.run_catalog_test --config
+```
+Se permiten hasta 20 términos por tienda guardados y 80 búsquedas por ejecución, con al menos 1 segundo de pausa entre búsquedas. El control gráfico usa por defecto una pausa de 2 segundos y permite probar una tienda a la vez si la configuración supera el tope de búsquedas total.
 
 Para dejar el software **autoalimentándose cada 6 horas**:
 ```bash
