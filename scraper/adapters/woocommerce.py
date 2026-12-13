@@ -1,5 +1,6 @@
 import html
 from typing import Optional
+from urllib.parse import urlencode
 import httpx
 from .base import ScrapedProduct, SupermarketAdapter
 
@@ -12,12 +13,15 @@ class WooCommerceStoreAdapter(SupermarketAdapter):
         self.name = name
         self.base_url = base_url.rstrip("/")
 
-    async def search(self, query: str, limit: int = 20) -> list[ScrapedProduct]:
+    def build_search_url(self, query: str, limit: int = 20) -> str:
         endpoint = f"{self.base_url}/wp-json/wc/store/v1/products"
         params = {
             "search": query.strip(),
             "per_page": min(max(1, limit), 100),
         }
+        return f"{endpoint}?{urlencode(params)}"
+
+    async def search(self, query: str, limit: int = 20) -> list[ScrapedProduct]:
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -27,7 +31,7 @@ class WooCommerceStoreAdapter(SupermarketAdapter):
         }
 
         async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
-            resp = await client.get(endpoint, params=params, headers=headers)
+            resp = await client.get(self.build_search_url(query, limit), headers=headers)
             resp.raise_for_status()
             data = resp.json()
 

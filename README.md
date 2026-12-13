@@ -17,6 +17,8 @@ Software de autoalimentación de precios de supermercados de Montevideo (Python 
 ### Aplicación de scraping para Windows
 Abrí `Abrir_App_Scraping.bat`. En el primer inicio prepara el entorno virtual, instala las dependencias y configura Chromium para Playwright. Los lanzadores `arrancar.bat` y `actualizar_y_subir.bat` hacen la misma preparación automáticamente.
 
+La pestaña **Fallos / sin resultados** muestra el enlace y el término de cada búsqueda que no funcionó o no encontró productos. Desde ahí podés abrir el enlace, corregir el término y reintentar solo ese supermercado.
+
 ### 1. Instalar dependencias de Python
 ```bash
 python -m venv .venv

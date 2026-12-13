@@ -1,4 +1,5 @@
 import httpx
+from urllib.parse import urlencode
 from .base import ScrapedProduct, SupermarketAdapter
 
 
@@ -12,10 +13,13 @@ class RedMarket5Adapter(SupermarketAdapter):
         self.name = "RedMarket5"
         self.base_url = "https://redmarket5.com.uy"
 
-    async def search(self, query: str, limit: int = 20) -> list[ScrapedProduct]:
+    def build_search_url(self, query: str, limit: int = 20) -> str:
         params = {"sortBy": "name", "search": query.strip()}
+        return f"{self.API_URL}?{urlencode(params)}"
+
+    async def search(self, query: str, limit: int = 20) -> list[ScrapedProduct]:
         async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.get(self.API_URL, params=params)
+            resp = await client.get(self.build_search_url(query, limit))
             resp.raise_for_status()
             data = resp.json()
 

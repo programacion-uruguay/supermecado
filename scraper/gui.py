@@ -2,6 +2,7 @@ import asyncio
 import queue
 import subprocess
 import threading
+import webbrowser
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
@@ -11,6 +12,7 @@ from .db import (
     get_connection,
     get_latest_resumable_session,
     init_db,
+    list_scrape_issues,
     list_scrape_sessions,
     mark_session_uploaded,
 )
@@ -66,6 +68,8 @@ class ScraperApp:
         self.is_busy = False
         self.pending_session: dict | None = None
         self.current_session_id: int | None = None
+        self.issue_rows: dict[str, dict] = {}
+        self.selected_issue: dict | None = None
 
         self.auto_upload_var = tk.BooleanVar(value=True)
         self.store_vars: dict[str, tk.BooleanVar] = {
@@ -230,6 +234,78 @@ class ScraperApp:
         )
         self.log_text.pack(fill=tk.BOTH, expand=True)
 
+        issues_tab = ttk.Frame(notebook, padding=6)
+        notebook.add(issues_tab, text="Fallos / sin resultados")
+        ttk.Label(
+            issues_tab,
+            text="Seleccioná una búsqueda para ver el enlace, corregir el término y reintentar.",
+        ).pack(anchor=tk.W, pady=(0, 6))
+
+        issue_cols = ("fecha", "supermercado", "estado", "busqueda", "productos")
+        self.issue_tree = ttk.Treeview(
+            issues_tab, columns=issue_cols, show="headings", height=7
+        )
+        self.issue_tree.heading("fecha", text="Fecha / Hora")
+        self.issue_tree.heading("supermercado", text="Supermercado")
+        self.issue_tree.heading("estado", text="Resultado")
+        self.issue_tree.heading("busqueda", text="Búsqueda")
+        self.issue_tree.heading("productos", text="Productos")
+        self.issue_tree.column("fecha", width=135, anchor=tk.CENTER)
+        self.issue_tree.column("supermercado", width=120)
+        self.issue_tree.column("estado", width=125)
+        self.issue_tree.column("busqueda", width=300)
+        self.issue_tree.column("productos", width=75, anchor=tk.CENTER)
+        issue_scroll = ttk.Scrollbar(
+            issues_tab, orient=tk.VERTICAL, command=self.issue_tree.yview
+        )
+        self.issue_tree.configure(yscrollcommand=issue_scroll.set)
+        self.issue_tree.bind("<<TreeviewSelect>>", self._on_issue_selected)
+
+        issue_details = ttk.Frame(issues_tab)
+        ttk.Label(issue_details, text="Enlace de búsqueda:").grid(
+            row=0, column=0, sticky=tk.W, pady=3
+        )
+        self.issue_url_var = tk.StringVar(value="")
+        ttk.Entry(
+            issue_details,
+            textvariable=self.issue_url_var,
+            state="readonly",
+        ).grid(row=0, column=1, sticky=tk.EW, padx=6, pady=3)
+        self.btn_open_issue_url = ttk.Button(
+            issue_details,
+            text="Abrir enlace",
+            command=self._open_issue_url,
+            state=tk.DISABLED,
+        )
+        self.btn_open_issue_url.grid(row=0, column=2, pady=3)
+
+        ttk.Label(issue_details, text="Corregir término:").grid(
+            row=1, column=0, sticky=tk.W, pady=3
+        )
+        self.issue_query_var = tk.StringVar(value="")
+        ttk.Entry(issue_details, textvariable=self.issue_query_var).grid(
+            row=1, column=1, sticky=tk.EW, padx=6, pady=3
+        )
+        self.issue_query_var.trace_add("write", self._update_issue_url)
+        self.btn_retry_issue = ttk.Button(
+            issue_details,
+            text="Reintentar búsqueda",
+            command=self._retry_issue,
+            state=tk.DISABLED,
+        )
+        self.btn_retry_issue.grid(row=1, column=2, pady=3)
+        self.issue_error_var = tk.StringVar(value="")
+        ttk.Label(
+            issue_details,
+            textvariable=self.issue_error_var,
+            wraplength=900,
+            foreground="#9a3412",
+        ).grid(row=2, column=0, columnspan=3, sticky=tk.W, pady=(3, 0))
+        issue_details.columnconfigure(1, weight=1)
+        issue_details.pack(fill=tk.X, side=tk.BOTTOM, pady=(8, 0))
+        self.issue_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        issue_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+
     def _set_all_stores(self, val: bool) -> None:
         for var in self.store_vars.values():
             var.set(val)
@@ -240,6 +316,116 @@ class ScraperApp:
         self.log_text.insert(tk.END, f"[{stamp}] {text}\n")
         self.log_text.see(tk.END)
         self.log_text.configure(state=tk.DISABLED)
+
+    def _issue_key(self, issue: dict) -> tuple[int, str, str]:
+        return (
+            int(issue["session_id"]),
+            issue["supermarket_slug"],
+            issue["query"],
+        )
+
+    def _refresh_issues(self, conn) -> None:
+        selected_key = self._issue_key(self.selected_issue) if self.selected_issue else None
+        self.issue_rows.clear()
+        for item in self.issue_tree.get_children():
+            self.issue_tree.delete(item)
+
+        selected_iid = None
+        for issue in list_scrape_issues(conn):
+            adapter = self.adapters.get(issue["supermarket_slug"])
+            if not issue["search_url"] and adapter:
+                issue["search_url"] = adapter.build_search_url(issue["query"], limit=15)
+            status = "Sin resultados" if issue["status"] == "no_results" else "Error"
+            iid = self.issue_tree.insert(
+                "",
+                tk.END,
+                values=(
+                    _fmt_dt(issue["completed_at"]),
+                    adapter.name if adapter else issue["supermarket_slug"],
+                    status,
+                    issue["query"],
+                    issue["items_found"],
+                ),
+            )
+            self.issue_rows[iid] = issue
+            if selected_key == self._issue_key(issue):
+                selected_iid = iid
+
+        if selected_iid is None and self.issue_rows:
+            selected_iid = next(iter(self.issue_rows))
+        if selected_iid is not None:
+            self.issue_tree.selection_set(selected_iid)
+            self._show_issue(self.issue_rows[selected_iid])
+        else:
+            self.selected_issue = None
+            self.issue_query_var.set("")
+            self.issue_url_var.set("")
+            self.issue_error_var.set("")
+            self._set_issue_controls()
+
+    def _on_issue_selected(self, _event=None) -> None:
+        selection = self.issue_tree.selection()
+        if selection:
+            issue = self.issue_rows.get(selection[0])
+            if issue:
+                self._show_issue(issue)
+
+    def _show_issue(self, issue: dict) -> None:
+        same_issue = (
+            self.selected_issue is not None
+            and self._issue_key(self.selected_issue) == self._issue_key(issue)
+        )
+        self.selected_issue = issue
+        if not same_issue:
+            self.issue_query_var.set(issue["query"])
+        self.issue_error_var.set(issue["error_message"] or "")
+        self._update_issue_url()
+        self._set_issue_controls()
+
+    def _update_issue_url(self, *_args) -> None:
+        issue = self.selected_issue
+        query = self.issue_query_var.get().strip()
+        if not issue or not query:
+            self.issue_url_var.set("")
+            self._set_issue_controls()
+            return
+
+        if query == issue["query"] and issue["search_url"]:
+            url = issue["search_url"]
+        else:
+            adapter = self.adapters.get(issue["supermarket_slug"])
+            url = adapter.build_search_url(query, limit=15) if adapter else ""
+        self.issue_url_var.set(url)
+        self._set_issue_controls()
+
+    def _set_issue_controls(self) -> None:
+        has_issue = self.selected_issue is not None
+        self.btn_open_issue_url.configure(
+            state=tk.NORMAL if has_issue and self.issue_url_var.get() else tk.DISABLED
+        )
+        self.btn_retry_issue.configure(
+            state=tk.NORMAL
+            if has_issue and self.issue_query_var.get().strip() and not self.is_busy
+            else tk.DISABLED
+        )
+
+    def _open_issue_url(self) -> None:
+        url = self.issue_url_var.get()
+        if url and not webbrowser.open(url):
+            messagebox.showerror("No se pudo abrir", f"No se pudo abrir el enlace:\n{url}")
+
+    def _retry_issue(self) -> None:
+        if not self.selected_issue:
+            return
+        query = self.issue_query_var.get().strip()
+        if not query:
+            messagebox.showwarning("Búsqueda vacía", "Ingresá un término para reintentar.")
+            return
+        self._launch_scrape(
+            session_id=None,
+            supermarkets=[self.selected_issue["supermarket_slug"]],
+            queries=[query],
+        )
 
     def _refresh_state(self) -> None:
         conn = get_connection()
@@ -283,6 +469,7 @@ class ScraperApp:
                         up,
                     ),
                 )
+            self._refresh_issues(conn)
         finally:
             conn.close()
 
@@ -294,6 +481,7 @@ class ScraperApp:
         self.btn_resume.configure(state=state_idle)
         self.btn_upload.configure(state=state_idle)
         self.btn_pause.configure(state=state_run)
+        self._set_issue_controls()
 
     def _start_new(self) -> None:
         selected = [slug for slug, var in self.store_vars.items() if var.get()]
@@ -443,9 +631,15 @@ class ScraperApp:
                     self._append_log(
                         f"[{info['slug']}] '{info['query']}' -> {info['items_found']} productos"
                     )
+                elif info["status"] == "no_results":
+                    self._append_log(
+                        f"[{info['slug']}] '{info['query']}' -> sin resultados. "
+                        f"Enlace: {info['search_url']}"
+                    )
                 else:
                     self._append_log(
-                        f"[{info['slug']}] '{info['query']}' -> ERROR: {info['error']}"
+                        f"[{info['slug']}] '{info['query']}' -> ERROR: {info['error']} "
+                        f"Enlace: {info['search_url']}"
                     )
                 self._refresh_state()
             elif kind == "scrape_done":

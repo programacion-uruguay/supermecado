@@ -62,10 +62,13 @@ class PlaywrightSearchAdapter(SupermarketAdapter):
         self.image_selector = image_selector
         self.brand_selector = brand_selector
 
+    def build_search_url(self, query: str, limit: int = 20) -> str:
+        return self.search_url_template.format(query=quote(query))
+
     async def search(self, query: str, limit: int = 20) -> list[ScrapedProduct]:
         from playwright.async_api import async_playwright
 
-        url = self.search_url_template.format(query=quote(query))
+        url = self.build_search_url(query, limit)
         results: list[ScrapedProduct] = []
 
         async with async_playwright() as p:

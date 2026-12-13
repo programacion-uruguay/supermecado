@@ -1,5 +1,5 @@
 import httpx
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from typing import Optional
 from .base import ScrapedProduct, SupermarketAdapter
 
@@ -12,9 +12,12 @@ class VtexAdapter(SupermarketAdapter):
         self.name = name
         self.base_url = base_url.rstrip("/")
 
-    async def search(self, query: str, limit: int = 20) -> list[ScrapedProduct]:
+    def build_search_url(self, query: str, limit: int = 20) -> str:
         endpoint = f"{self.base_url}/api/catalog_system/pub/products/search/{quote(query)}"
         params = {"_from": 0, "_to": max(0, limit - 1)}
+        return f"{endpoint}?{urlencode(params)}"
+
+    async def search(self, query: str, limit: int = 20) -> list[ScrapedProduct]:
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -24,7 +27,7 @@ class VtexAdapter(SupermarketAdapter):
         }
 
         async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
-            resp = await client.get(endpoint, params=params, headers=headers)
+            resp = await client.get(self.build_search_url(query, limit), headers=headers)
             resp.raise_for_status()
             data = resp.json()
 

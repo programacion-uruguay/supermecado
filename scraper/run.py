@@ -330,7 +330,9 @@ async def scrape_once(
                 q_status = "ok"
                 q_items = 0
                 q_err = ""
+                search_url = adapter.base_url
                 try:
+                    search_url = adapter.build_search_url(q, limit)
                     logger.info("[%s] Buscando '%s'...", slug, q)
                     items = await adapter.search(q, limit=limit)
                     for p in items:
@@ -353,14 +355,27 @@ async def scrape_once(
                         )
                     q_items = len(items)
                     total_items += q_items
+                    if q_items == 0:
+                        q_status = "no_results"
+                        q_err = "La búsqueda no devolvió productos."
+                        logger.info("[%s] Sin resultados para '%s': %s", slug, q, search_url)
                 except Exception as exc:
                     status = "partial_error"
                     q_status = "error"
                     q_err = str(exc)
                     error_msg += f"{q}: {exc}; "
-                    logger.warning("[%s] Error buscando '%s': %s", slug, q, exc)
+                    logger.warning("[%s] Error buscando '%s': %s (%s)", slug, q, exc, search_url)
 
-                record_checkpoint(conn, session_id, slug, q, q_status, q_items, q_err)
+                record_checkpoint(
+                    conn,
+                    session_id,
+                    slug,
+                    q,
+                    q_status,
+                    q_items,
+                    q_err,
+                    search_url,
+                )
                 completed_tasks += 1
                 session_items += q_items
                 if on_progress:
@@ -372,6 +387,7 @@ async def scrape_once(
                             "items_found": q_items,
                             "status": q_status,
                             "error": q_err,
+                            "search_url": search_url,
                             "completed_tasks": completed_tasks,
                             "total_tasks": total_tasks,
                             "items_downloaded": session_items,

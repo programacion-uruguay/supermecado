@@ -22,6 +22,9 @@ class SupermarketAdapter(ABC):
     name: str
     base_url: str
 
+    def build_search_url(self, query: str, limit: int = 20) -> str:
+        return self.base_url
+
     @abstractmethod
     async def search(self, query: str, limit: int = 20) -> list[ScrapedProduct]:
         """Busca productos en la web del supermercado para un término dado."""

@@ -97,6 +97,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
                 status TEXT NOT NULL,
                 items_found INTEGER NOT NULL DEFAULT 0,
                 error_message TEXT DEFAULT '',
+                search_url TEXT DEFAULT '',
                 completed_at TEXT NOT NULL,
                 PRIMARY KEY (session_id, supermarket_slug, query),
                 FOREIGN KEY (session_id) REFERENCES scrape_sessions(id) ON DELETE CASCADE
@@ -144,6 +145,11 @@ def init_db(db_path: Path = DB_PATH) -> None:
             conn.execute("ALTER TABLE products ADD COLUMN ingredient_key TEXT DEFAULT ''")
         if "diet_tags" not in cols:
             conn.execute("ALTER TABLE products ADD COLUMN diet_tags TEXT DEFAULT ''")
+        checkpoint_cols = [
+            row["name"] for row in conn.execute("PRAGMA table_info(scrape_checkpoints)").fetchall()
+        ]
+        if "search_url" not in checkpoint_cols:
+            conn.execute("ALTER TABLE scrape_checkpoints ADD COLUMN search_url TEXT DEFAULT ''")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_products_canonical ON products(canonical_key)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_products_ingredient ON products(ingredient_key)")
 
@@ -948,16 +954,26 @@ def record_checkpoint(
     status: str,
     items_found: int,
     error_message: str = "",
+    search_url: str = "",
 ) -> None:
     """Guarda el avance de una tarea (supermercado, búsqueda) y actualiza la sesión."""
     conn.execute(
         """
         INSERT OR REPLACE INTO scrape_checkpoints (
-            session_id, supermarket_slug, query, status, items_found, error_message, completed_at
+            session_id, supermarket_slug, query, status, items_found, error_message, search_url, completed_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (session_id, supermarket_slug, query, status, items_found, error_message[:500], utc_now_iso()),
+        (
+            session_id,
+            supermarket_slug,
+            query,
+            status,
+            items_found,
+            error_message[:500],
+            search_url[:2000],
+            utc_now_iso(),
+        ),
     )
     is_err = 1 if status != "ok" else 0
     conn.execute(
@@ -975,6 +991,23 @@ def record_checkpoint(
         (session_id, session_id, is_err, session_id),
     )
     conn.commit()
+
+
+def list_scrape_issues(conn: sqlite3.Connection, limit: int = 100) -> list[dict]:
+    """Lista las búsquedas recientes que fallaron o no devolvieron productos."""
+    rows = conn.execute(
+        """
+        SELECT cp.session_id, ss.started_at, cp.supermarket_slug, cp.query,
+               cp.status, cp.items_found, cp.error_message, cp.search_url, cp.completed_at
+        FROM scrape_checkpoints AS cp
+        JOIN scrape_sessions AS ss ON ss.id = cp.session_id
+        WHERE cp.status IN ('error', 'no_results')
+        ORDER BY cp.completed_at DESC
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def finish_scrape_session(conn: sqlite3.Connection, session_id: int, status: str) -> None:
