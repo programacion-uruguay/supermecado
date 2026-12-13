@@ -316,7 +316,7 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
   const [selectedBrand, setSelectedBrand] = useState('')
-  const [selectedProduct, setSelectedProduct] = useState('')
+  const [selectedArticle, setSelectedArticle] = useState('')
   const [sortBy, setSortBy] = useState('min_price')
   const [currentPage, setCurrentPage] = useState(1)
   const [activeTab, setActiveTab] = useState('shop')
@@ -613,10 +613,10 @@ export default function App() {
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [query, selectedCategory, selectedBrand, selectedProduct, sortBy])
+  }, [query, selectedCategory, selectedBrand, selectedArticle, sortBy])
 
   useEffect(() => {
-    setSelectedProduct('')
+    setSelectedArticle('')
   }, [query, selectedCategory, selectedBrand])
 
   const sortedProducts = useMemo(() => {
@@ -637,20 +637,36 @@ export default function App() {
     return copy
   }, [products, sortBy])
 
-  const productOptions = useMemo(() => {
+  const articleOptions = useMemo(() => {
     if (!selectedBrand) return []
     const brand = selectedBrand.trim().toLocaleLowerCase('es-UY')
-    return products
-      .filter((product) => (product.brand || '').trim().toLocaleLowerCase('es-UY') === brand)
-      .sort((a, b) => a.name.localeCompare(b.name, 'es-UY'))
+    const articles = new Map()
+    for (const product of products) {
+      if ((product.brand || '').trim().toLocaleLowerCase('es-UY') !== brand) continue
+      const key = product.ingredient_key?.trim().toLocaleLowerCase('es-UY') || 'otros'
+      const words = key === 'otros' ? [] : key.replace(/[_-]+/g, ' ').split(/\s+/)
+      const label =
+        key === 'otros'
+          ? 'Otros artículos'
+          : words.map((word, index) =>
+              index === 0 ? word.charAt(0).toLocaleUpperCase('es-UY') + word.slice(1) : word,
+            ).join(' ')
+      articles.set(key, label)
+    }
+    return [...articles].map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es-UY'))
   }, [products, selectedBrand])
 
   const displayedProducts = useMemo(
     () =>
-      selectedProduct
-        ? sortedProducts.filter((product) => String(product.id) === selectedProduct)
+      selectedArticle
+        ? sortedProducts.filter(
+            (product) =>
+              (product.ingredient_key?.trim().toLocaleLowerCase('es-UY') || 'otros') ===
+              selectedArticle,
+          )
         : sortedProducts,
-    [sortedProducts, selectedProduct],
+    [sortedProducts, selectedArticle],
   )
 
   const totalPages = Math.max(1, Math.ceil(displayedProducts.length / PRODUCTS_PER_PAGE))
@@ -1155,7 +1171,7 @@ export default function App() {
                   className="sort-select brand-select"
                   value={selectedBrand}
                   onChange={(e) => {
-                    setSelectedProduct('')
+                    setSelectedArticle('')
                     setSelectedBrand(e.target.value)
                   }}
                   aria-label="Filtrar por marca"
@@ -1169,24 +1185,24 @@ export default function App() {
                 </select>
 
                 <select
-                  className="sort-select product-select"
-                  value={selectedProduct}
-                  onChange={(e) => setSelectedProduct(e.target.value)}
-                  disabled={!selectedBrand || loading || productOptions.length === 0}
-                  aria-label="Filtrar por producto"
+                  className="sort-select article-select"
+                  value={selectedArticle}
+                  onChange={(e) => setSelectedArticle(e.target.value)}
+                  disabled={!selectedBrand || loading || articleOptions.length === 0}
+                  aria-label="Filtrar por artículo"
                 >
                   <option value="">
                     {!selectedBrand
                       ? 'Elegí una marca primero'
                       : loading
-                        ? 'Cargando productos...'
-                        : productOptions.length > 0
-                          ? 'Todos los productos'
-                          : 'Sin productos disponibles'}
+                        ? 'Cargando artículos...'
+                        : articleOptions.length > 0
+                          ? 'Todos los artículos'
+                          : 'Sin artículos disponibles'}
                   </option>
-                  {productOptions.map((product) => (
-                    <option key={product.id} value={String(product.id)}>
-                      {product.name}
+                  {articleOptions.map((article) => (
+                    <option key={article.value} value={article.value}>
+                      {article.label}
                     </option>
                   ))}
                 </select>
