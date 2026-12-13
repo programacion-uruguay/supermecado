@@ -4,6 +4,12 @@ cd /d "%~dp0"
 set "AUTO_MODE=0"
 if /i "%~1"=="--auto" set "AUTO_MODE=1"
 
+call "%~dp0preparar_entorno.bat"
+if errorlevel 1 (
+    if "%AUTO_MODE%"=="0" pause
+    exit /b 1
+)
+
 echo ==================================================
 echo 1/4 - Extrayendo precios actualizados...
 echo ==================================================

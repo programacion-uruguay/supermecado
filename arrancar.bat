@@ -2,6 +2,12 @@
 title Precios Montevideo - Iniciando...
 cd /d "%~dp0"
 
+call "%~dp0preparar_entorno.bat"
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
+
 echo Iniciando API de Python (puerto 8000)...
 start "API Precios Montevideo" cmd /k ".\.venv\Scripts\uvicorn.exe api.main:app --reload --port 8000"
 
