@@ -2,7 +2,7 @@ import re
 from fastapi import FastAPI, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Optional
-from scraper.db import get_connection, init_db
+from scraper.db import get_connection, infer_brand_and_size, init_db, normalize_text
 from scraper.run import scrape_once, DEFAULT_QUERIES
 
 
@@ -84,9 +84,14 @@ def list_brands() -> list[str]:
     conn = get_connection()
     try:
         rows = conn.execute(
-            "SELECT DISTINCT brand FROM products WHERE brand != '' ORDER BY brand"
+            "SELECT display_name, brand FROM products WHERE brand != ''"
         ).fetchall()
-        return [r["brand"] for r in rows]
+        brands = {
+            inferred
+            for row in rows
+            if (inferred := infer_brand_and_size(row["display_name"], row["brand"] or "")[0])
+        }
+        return sorted(brands, key=str.casefold)
     finally:
         conn.close()
 
@@ -116,8 +121,20 @@ def search_products(
             params.append(category.strip())
 
         if brand and brand.strip():
-            where_clauses.append("LOWER(p.brand) = ?")
-            params.append(brand.strip().lower())
+            selected_brand = brand.strip()
+            where_clauses.append(
+                "(LOWER(p.brand) = ? OR p.brand LIKE ? OR p.brand LIKE ? "
+                "OR p.display_name LIKE ? OR p.display_name LIKE ?)"
+            )
+            params.extend(
+                [
+                    selected_brand.lower(),
+                    f"%{selected_brand}%",
+                    f"%{normalize_text(brand)}%",
+                    f"%{selected_brand}%",
+                    f"%{normalize_text(brand)}%",
+                ]
+            )
 
         if ingredient_key and ingredient_key.strip():
             where_clauses.append("p.ingredient_key = ?")
@@ -145,6 +162,17 @@ def search_products(
             """,
             (*params, limit),
         ).fetchall()
+
+        if brand and brand.strip():
+            selected_brand = normalize_text(brand)
+            products = [
+                prod
+                for prod in products
+                if normalize_text(
+                    infer_brand_and_size(prod["display_name"], prod["brand"] or "")[0]
+                )
+                == selected_brand
+            ]
 
         results = []
         for prod in products:
@@ -188,7 +216,11 @@ def search_products(
                     "id": prod["id"],
                     "ean": prod["ean"],
                     "name": prod["display_name"],
-                    "brand": prod["brand"],
+                    "brand": (
+                        infer_brand_and_size(prod["display_name"], prod["brand"])[0]
+                        if prod["brand"]
+                        else ""
+                    ),
                     "unit_size": prod["unit_size"],
                     "category": prod["category"],
                     "ingredient_key": prod["ingredient_key"] or "",

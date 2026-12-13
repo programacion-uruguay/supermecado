@@ -2,7 +2,7 @@ import json
 import re
 from pathlib import Path
 from typing import Optional
-from scraper.db import get_connection, init_db, utc_now_iso
+from scraper.db import get_connection, infer_brand_and_size, init_db, utc_now_iso
 
 
 def compute_unit_price(price: float, unit_size: str) -> tuple[Optional[float], str]:
@@ -40,12 +40,6 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
                 "SELECT DISTINCT category FROM products WHERE category != '' ORDER BY category"
             ).fetchall()
         ]
-        brands = [
-            r["brand"]
-            for r in conn.execute(
-                "SELECT DISTINCT brand FROM products WHERE brand != '' ORDER BY brand"
-            ).fetchall()
-        ]
         supermarkets = [
             dict(r)
             for r in conn.execute(
@@ -62,6 +56,14 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
         products_rows = conn.execute(
             "SELECT id, ean, display_name, brand, unit_size, category, ingredient_key, diet_tags FROM products ORDER BY display_name"
         ).fetchall()
+
+        brands = set()
+        for prod in products_rows:
+            if not prod["brand"]:
+                continue
+            brand, _ = infer_brand_and_size(prod["display_name"], prod["brand"] or "")
+            if brand:
+                brands.add(brand)
 
         products = []
         for prod in products_rows:
@@ -98,13 +100,18 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
             savings = round(max_price - min_price, 2)
             savings_pct = round((savings / max_price) * 100, 1) if max_price > 0 else 0.0
             diet_tags = [t for t in (prod["diet_tags"] or "").split(",") if t]
+            brand = (
+                infer_brand_and_size(prod["display_name"], prod["brand"])[0]
+                if prod["brand"]
+                else ""
+            )
 
             products.append(
                 {
                     "id": prod["id"],
                     "ean": prod["ean"],
                     "name": prod["display_name"],
-                    "brand": prod["brand"],
+                    "brand": brand or prod["brand"],
                     "unit_size": prod["unit_size"],
                     "category": prod["category"],
                     "ingredient_key": prod["ingredient_key"] or "",
@@ -126,7 +133,7 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
         payload = {
             "generated_at": utc_now_iso(),
             "categories": categories,
-            "brands": brands,
+            "brands": sorted(brands, key=str.casefold),
             "supermarkets": supermarkets,
             "products": products,
         }

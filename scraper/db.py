@@ -176,6 +176,12 @@ KNOWN_BRANDS = [
     "Río de la Plata",
     "El Chaná",
     "Santa Teresa",
+    "Sibarita",
+    "Basso",
+    "Dante",
+    "Emigrante",
+    "Urzante",
+    "Demas",
     "Canarias",
     "Baldo",
     "Sara",
@@ -219,6 +225,17 @@ KNOWN_BRANDS = [
 ]
 
 
+def find_known_brand(text: str) -> str:
+    import re
+
+    normalized = normalize_text(text)
+    for known in sorted(KNOWN_BRANDS, key=lambda value: len(normalize_text(value)), reverse=True):
+        candidate = normalize_text(known)
+        if re.search(rf"\b{re.escape(candidate)}\b", normalized):
+            return known
+    return ""
+
+
 def infer_brand_and_size(title: str, explicit_brand: str = "") -> tuple[str, str]:
     """Separa la marca y la presentación/peso (ej. '1 kg', '900 ml') del título del producto."""
     import re
@@ -233,19 +250,31 @@ def infer_brand_and_size(title: str, explicit_brand: str = "") -> tuple[str, str
     )
     unit_size = size_match.group(1).strip() if size_match else ""
 
-    # 2. Marca explícita si viene del supermercado
+    # 2. Preferir una marca reconocida sobre valores explícitos que copian el título.
     brand = explicit_brand.strip()
+    if brand:
+        known_explicit_brand = find_known_brand(brand)
+        if known_explicit_brand:
+            return known_explicit_brand, unit_size
+
+        normalized_title = normalize_text(clean_title)
+        normalized_brand = normalize_text(brand)
+        is_title_prefix = normalized_title.startswith(f"{normalized_brand} ")
+        if normalized_title != normalized_brand and not is_title_prefix:
+            brand = " ".join(w.capitalize() if w.isupper() else w for w in brand.split())
+            return brand, unit_size
+
+    # 3. Buscar marcas conocidas en el título
+    known_title_brand = find_known_brand(clean_title)
+    if known_title_brand:
+        return known_title_brand, unit_size
+
+    # 4. Mantener el valor existente si no se pudo inferir uno más preciso.
     if brand:
         brand = " ".join(w.capitalize() if w.isupper() else w for w in brand.split())
         return brand, unit_size
 
-    # 3. Buscar marcas conocidas en el título
-    lower_title = clean_title.lower()
-    for known in KNOWN_BRANDS:
-        if re.search(rf"\b{re.escape(known.lower())}\b", lower_title):
-            return known, unit_size
-
-    # 4. Detectar palabras consecutivas en MAYÚSCULAS (ej: TIENDA INGLESA, SALUS, CONTIGO)
+    # 5. Detectar palabras consecutivas en MAYÚSCULAS (ej: TIENDA INGLESA, SALUS, CONTIGO)
     caps_match = re.search(r"\b([A-ZÁÉÍÓÚÑ]{3,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,})*)\b", clean_title)
     if caps_match:
         candidate = caps_match.group(1).strip()
