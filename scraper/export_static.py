@@ -1,8 +1,11 @@
 import json
 import re
+from collections import defaultdict
 from pathlib import Path
 from typing import Optional
 from scraper.db import get_connection, infer_brand_and_size, init_db, utc_now_iso
+
+PRICE_HISTORY_LIMIT = 12
 
 
 def compute_unit_price(price: float, unit_size: str) -> tuple[Optional[float], str]:
@@ -29,6 +32,71 @@ def compute_unit_price(price: float, unit_size: str) -> tuple[Optional[float], s
 DEFAULT_OUTPUT = Path(__file__).resolve().parent.parent / "web" / "public" / "data" / "catalog.json"
 
 
+def _load_price_history(conn) -> dict[int, list[dict]]:
+    histories: dict[int, list[dict]] = defaultdict(list)
+    rows = conn.execute(
+        """
+        SELECT offer_id, price, recorded_at
+        FROM price_history
+        ORDER BY offer_id, recorded_at DESC, id DESC
+        """
+    )
+    for row in rows:
+        points = histories[row["offer_id"]]
+        if len(points) < PRICE_HISTORY_LIMIT:
+            points.append(
+                {"price": float(row["price"]), "recorded_at": row["recorded_at"]}
+            )
+    for points in histories.values():
+        points.reverse()
+    return dict(histories)
+
+
+def _build_scraper_health(conn, supermarkets: list[dict]) -> dict:
+    latest = conn.execute(
+        """
+        SELECT id, started_at, finished_at, status, total_tasks,
+               completed_tasks, items_downloaded, error_count
+        FROM scrape_sessions
+        ORDER BY id DESC
+        LIMIT 1
+        """
+    ).fetchone()
+
+    stores = []
+    for supermarket in supermarkets:
+        checkpoint = conn.execute(
+            """
+            SELECT cp.completed_at, cp.query, cp.status, cp.items_found,
+                   cp.error_message, cp.search_url
+            FROM scrape_checkpoints AS cp
+            WHERE cp.supermarket_slug = ?
+            ORDER BY cp.completed_at DESC
+            LIMIT 1
+            """,
+            (supermarket["slug"],),
+        ).fetchone()
+        stores.append(
+            {
+                "slug": supermarket["slug"],
+                "name": supermarket["name"],
+                "offer_count": int(supermarket["offer_count"]),
+                "last_updated_at": supermarket.get("last_updated_at"),
+                "last_checked_at": checkpoint["completed_at"] if checkpoint else None,
+                "last_result": checkpoint["status"] if checkpoint else "",
+                "last_query": checkpoint["query"] if checkpoint else "",
+                "last_items_found": int(checkpoint["items_found"]) if checkpoint else 0,
+                "last_error": checkpoint["error_message"] if checkpoint else "",
+                "last_search_url": checkpoint["search_url"] if checkpoint else "",
+            }
+        )
+
+    return {
+        "latest_session": dict(latest) if latest else None,
+        "supermarkets": stores,
+    }
+
+
 def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
     """Exporta la base SQLite a un JSON estático para Firebase Hosting o GitHub Pages."""
     init_db()
@@ -44,7 +112,9 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
             dict(r)
             for r in conn.execute(
                 """
-                SELECT s.id, s.slug, s.name, s.base_url, s.city, COUNT(o.id) AS offer_count
+                SELECT s.id, s.slug, s.name, s.base_url, s.city,
+                       COUNT(o.id) AS offer_count,
+                       MAX(o.last_scraped_at) AS last_updated_at
                 FROM supermarkets s
                 LEFT JOIN offers o ON o.supermarket_id = s.id
                 GROUP BY s.id
@@ -52,6 +122,7 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
                 """
             ).fetchall()
         ]
+        price_history = _load_price_history(conn)
 
         products_rows = conn.execute(
             "SELECT id, ean, display_name, brand, unit_size, category, ingredient_key, diet_tags FROM products ORDER BY display_name"
@@ -90,6 +161,16 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
             for o in raw_offers:
                 if o["supermarket_slug"] not in seen_supers:
                     seen_supers.add(o["supermarket_slug"])
+                    history = price_history.get(o["id"], [])
+                    if not history or history[-1]["price"] != float(o["price"]):
+                        history = [
+                            *history,
+                            {
+                                "price": float(o["price"]),
+                                "recorded_at": o["last_scraped_at"],
+                            },
+                        ]
+                    o["price_history"] = history
                     u_price, u_label = compute_unit_price(o["price"], prod["unit_size"] or "")
                     o["unit_price"] = u_price
                     o["unit_label"] = u_label
@@ -135,6 +216,7 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
             "categories": categories,
             "brands": sorted(brands, key=str.casefold),
             "supermarkets": supermarkets,
+            "scraper_health": _build_scraper_health(conn, supermarkets),
             "products": products,
         }
         raw_json = json.dumps(payload, ensure_ascii=False)
@@ -142,7 +224,7 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
 
         # Sincronizar con web/dist si existe (para Firebase Hosting)
         dist_output = Path(__file__).resolve().parent.parent / "web" / "dist" / "data" / "catalog.json"
-        if dist_output.parent.parent.exists():
+        if output_path == DEFAULT_OUTPUT and dist_output.parent.parent.exists():
             dist_output.parent.mkdir(parents=True, exist_ok=True)
             dist_output.write_text(raw_json, encoding="utf-8")
 

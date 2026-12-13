@@ -117,7 +117,233 @@ function formatUYU(value) {
   })}`
 }
 
-function ProductCard({ product, cartQty, onAdd, onChangeQty }) {
+function formatLocalDate(value) {
+  if (!value) return 'Sin fecha'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString('es-UY', { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+function readStoredJson(key, fallback) {
+  try {
+    const stored = localStorage.getItem(key)
+    return stored ? JSON.parse(stored) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function PriceAlertModal({ product, initialTarget, onClose, onSave }) {
+  const [targetPrice, setTargetPrice] = useState(
+    initialTarget ? String(initialTarget) : String(product.min_price || ''),
+  )
+  const [error, setError] = useState('')
+
+  function submit(event) {
+    event.preventDefault()
+    const target = Number(targetPrice)
+    if (!Number.isFinite(target) || target <= 0) {
+      setError('Ingresá un precio mayor que cero.')
+      return
+    }
+    onSave(target)
+  }
+
+  return (
+    <div className="feature-modal-backdrop" onClick={onClose}>
+      <section
+        className="feature-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="price-alert-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <button type="button" className="feature-modal-close" onClick={onClose} aria-label="Cerrar">
+          ×
+        </button>
+        <span className="feature-eyebrow">ALERTA DE PRECIO</span>
+        <h2 id="price-alert-title">Seguir este producto</h2>
+        <p className="feature-modal-product">{product.name}</p>
+        <form onSubmit={submit}>
+          <label className="feature-field">
+            Avisarme cuando cueste menos de
+            <span className="feature-price-input">
+              <span>$</span>
+              <input
+                autoFocus
+                type="number"
+                min="0.01"
+                step="any"
+                value={targetPrice}
+                onChange={(event) => {
+                  setTargetPrice(event.target.value)
+                  setError('')
+                }}
+              />
+            </span>
+          </label>
+          {error && <span className="feature-error">{error}</span>}
+          <p className="feature-note">
+            La alerta se revisa cuando abrís la aplicación. Podés activar una notificación del
+            navegador desde la pestaña Alertas.
+          </p>
+          <div className="feature-modal-actions">
+            <button type="button" className="feature-secondary-btn" onClick={onClose}>
+              Cancelar
+            </button>
+            <button type="submit" className="feature-primary-btn">
+              Guardar alerta
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  )
+}
+
+function PriceHistoryModal({ product, onClose }) {
+  const offers = product.offers || []
+  const [selectedSlug, setSelectedSlug] = useState(offers[0]?.supermarket_slug || '')
+  useEffect(() => {
+    setSelectedSlug(offers[0]?.supermarket_slug || '')
+  }, [product.id, product.offers])
+
+  const offer = offers.find((item) => item.supermarket_slug === selectedSlug) || offers[0]
+  const storedHistory = offer?.price_history || []
+  const points = storedHistory.length
+    ? storedHistory
+    : offer
+      ? [{ price: offer.price, recorded_at: offer.last_scraped_at }]
+      : []
+  const chartWidth = 640
+  const chartHeight = 250
+  const padding = 34
+  const prices = points.map((point) => Number(point.price))
+  const minPrice = Math.min(...prices)
+  const maxPrice = Math.max(...prices)
+  const priceRange = Math.max(1, maxPrice - minPrice)
+  const chartPoints = points.map((point, index) => {
+    const x =
+      padding +
+      (points.length <= 1
+        ? (chartWidth - padding * 2) / 2
+        : (index / (points.length - 1)) * (chartWidth - padding * 2))
+    const y =
+      chartHeight -
+      padding -
+      ((Number(point.price) - minPrice) / priceRange) * (chartHeight - padding * 2)
+    return { x, y, ...point }
+  })
+
+  return (
+    <div className="feature-modal-backdrop" onClick={onClose}>
+      <section
+        className="feature-modal history-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="price-history-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <button type="button" className="feature-modal-close" onClick={onClose} aria-label="Cerrar">
+          ×
+        </button>
+        <span className="feature-eyebrow">EVOLUCIÓN DE PRECIOS</span>
+        <h2 id="price-history-title">{product.name}</h2>
+        {offers.length > 1 && (
+          <label className="history-store-select">
+            Supermercado
+            <select value={selectedSlug} onChange={(event) => setSelectedSlug(event.target.value)}>
+              {offers.map((item) => (
+                <option key={item.supermarket_slug} value={item.supermarket_slug}>
+                  {item.supermarket_name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {points.length > 0 ? (
+          <>
+            <div className="history-chart-wrap">
+              <svg
+                className="history-chart"
+                viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                role="img"
+                aria-label={`Historial de precios en ${offer?.supermarket_name}`}
+              >
+                <line
+                  x1={padding}
+                  y1={chartHeight - padding}
+                  x2={chartWidth - padding}
+                  y2={chartHeight - padding}
+                  className="history-axis"
+                />
+                <line
+                  x1={padding}
+                  y1={padding}
+                  x2={padding}
+                  y2={chartHeight - padding}
+                  className="history-axis"
+                />
+                {chartPoints.length > 1 && (
+                  <polyline
+                    points={chartPoints.map(({ x, y }) => `${x},${y}`).join(' ')}
+                    className="history-line"
+                  />
+                )}
+                {chartPoints.map((point, index) => (
+                  <circle
+                    key={`${point.recorded_at}-${index}`}
+                    cx={point.x}
+                    cy={point.y}
+                    r="5"
+                    className="history-point"
+                  >
+                    <title>
+                      {formatLocalDate(point.recorded_at)} · {formatUYU(point.price)}
+                    </title>
+                  </circle>
+                ))}
+                <text x={padding} y="20" className="history-label">
+                  {formatUYU(maxPrice)}
+                </text>
+                <text x={padding} y={chartHeight - 8} className="history-label">
+                  {formatUYU(minPrice)}
+                </text>
+              </svg>
+            </div>
+            {storedHistory.length < 2 && (
+              <p className="feature-note">
+                Todavía no hay suficientes cambios guardados para ver una tendencia. El historial
+                crecerá con las próximas actualizaciones del catálogo.
+              </p>
+            )}
+            <div className="history-list">
+              {[...points].reverse().map((point, index) => (
+                <div className="history-row" key={`${point.recorded_at}-${index}`}>
+                  <span>{formatLocalDate(point.recorded_at)}</span>
+                  <strong>{formatUYU(point.price)}</strong>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <div className="empty">No hay puntos de precio disponibles para este producto.</div>
+        )}
+      </section>
+    </div>
+  )
+}
+
+function ProductCard({
+  product,
+  cartQty,
+  onAdd,
+  onChangeQty,
+  onSetAlert,
+  onShowHistory,
+  trackedAlert,
+}) {
   // Índice 0 siempre es el más barato porque la API ordena offers por precio ASC
   const [offerIndex, setOfferIndex] = useState(0)
 
@@ -174,6 +400,24 @@ function ProductCard({ product, cartQty, onAdd, onChangeQty }) {
             <h2 className="card-title" title={product.name}>
               {product.name}
             </h2>
+            <div className="product-card-tools">
+              <button
+                type="button"
+                className={`product-tool-btn ${trackedAlert ? 'active' : ''}`}
+                onClick={() => onSetAlert(product)}
+                title={trackedAlert ? 'Editar alerta de precio' : 'Crear alerta de precio'}
+              >
+                🔔 {trackedAlert ? 'Siguiendo' : 'Avisarme'}
+              </button>
+              <button
+                type="button"
+                className="product-tool-btn"
+                onClick={() => onShowHistory(product)}
+                title="Ver evolución de precios"
+              >
+                ↗ Historial
+              </button>
+            </div>
           </div>
         </div>
 
@@ -379,6 +623,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('shop')
   const [recipes, setRecipes] = useState([])
   const [allCatalogProducts, setAllCatalogProducts] = useState([])
+  const [catalogData, setCatalogData] = useState(null)
   const [recipeQuery, setRecipeQuery] = useState('')
   const [recipeCategory, setRecipeCategory] = useState('')
   const [loading, setLoading] = useState(true)
@@ -389,13 +634,26 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false)
   const [cartStrategy, setCartStrategy] = useState('two') // 'one' | 'two' | 'split'
   const [cart, setCart] = useState(() => {
-    try {
-      const saved = localStorage.getItem('super_pepito_cart')
-      return saved ? JSON.parse(saved) : []
-    } catch {
-      return []
-    }
+    return readStoredJson('super_pepito_cart', [])
   })
+  const [priceAlerts, setPriceAlerts] = useState(() => {
+    const stored = readStoredJson('super_pepito_price_alerts', [])
+    return Array.isArray(stored) ? stored : []
+  })
+  const [savedLists, setSavedLists] = useState(() => {
+    const stored = readStoredJson('super_pepito_saved_lists', [])
+    return Array.isArray(stored) ? stored : []
+  })
+  const [notificationsEnabled, setNotificationsEnabled] = useState(() =>
+    typeof Notification !== 'undefined' &&
+    Notification.permission === 'granted' &&
+    readStoredJson('super_pepito_notifications', false) === true,
+  )
+  const [alertProduct, setAlertProduct] = useState(null)
+  const [historyProduct, setHistoryProduct] = useState(null)
+  const [savedListName, setSavedListName] = useState('')
+  const [selectedSavedListId, setSelectedSavedListId] = useState('')
+  const [savedListMessage, setSavedListMessage] = useState('')
 
   useEffect(() => {
     try {
@@ -404,6 +662,22 @@ export default function App() {
       // ignore storage errors
     }
   }, [cart])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('super_pepito_price_alerts', JSON.stringify(priceAlerts))
+    } catch {
+      console.error('No se pudieron guardar las alertas de precio.')
+    }
+  }, [priceAlerts])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('super_pepito_saved_lists', JSON.stringify(savedLists))
+    } catch {
+      console.error('No se pudieron guardar las listas de compras.')
+    }
+  }, [savedLists])
 
   function addToCart(product) {
     setCart((prev) => {
@@ -425,6 +699,110 @@ export default function App() {
         prev.map((item) => (item.id === productId ? { ...item, qty: newQty } : item)),
       )
     }
+  }
+
+  function savePriceAlert(targetPrice) {
+    setPriceAlerts((previous) => {
+      const current = previous.find((alert) => String(alert.productId) === String(alertProduct.id))
+      const nextAlert = {
+        id: current?.id || `${Date.now()}-${alertProduct.id}`,
+        productId: alertProduct.id,
+        name: alertProduct.name,
+        targetPrice,
+        notified: false,
+        createdAt: current?.createdAt || new Date().toISOString(),
+      }
+      return current
+        ? previous.map((alert) =>
+            String(alert.productId) === String(alertProduct.id) ? nextAlert : alert,
+          )
+        : [...previous, nextAlert]
+    })
+    setAlertProduct(null)
+  }
+
+  function removePriceAlert(alertId) {
+    setPriceAlerts((previous) => previous.filter((alert) => alert.id !== alertId))
+  }
+
+  async function enablePriceNotifications() {
+    if (typeof Notification === 'undefined') {
+      setMessage('Este navegador no permite notificaciones.')
+      return
+    }
+    let permission
+    try {
+      permission = await Notification.requestPermission()
+    } catch (error) {
+      console.error('No se pudo solicitar permiso para notificaciones:', error)
+      setMessage('No se pudo solicitar permiso para notificaciones en este navegador.')
+      return
+    }
+    const enabled = permission === 'granted'
+    setNotificationsEnabled(enabled)
+    try {
+      localStorage.setItem('super_pepito_notifications', String(enabled))
+    } catch {
+      console.error('No se pudo guardar la preferencia de notificaciones.')
+    }
+    if (!enabled) {
+      setMessage(
+        'No se habilitaron las notificaciones. Podés seguir viendo las alertas en esta pestaña.',
+      )
+    }
+  }
+
+  function saveShoppingList() {
+    const name = savedListName.trim()
+    if (!name || cart.length === 0) {
+      setSavedListMessage(
+        cart.length === 0
+          ? 'Agregá productos al ticket para guardar una lista.'
+          : 'Escribí un nombre para la lista.',
+      )
+      return
+    }
+    const existing = savedLists.find((list) => list.id === selectedSavedListId)
+    const list = {
+      id: existing?.id || `${Date.now()}`,
+      name,
+      savedAt: new Date().toISOString(),
+      items: cart.map((item) => ({
+        productId: item.id,
+        qty: item.qty,
+        product: item,
+      })),
+    }
+    setSavedLists((previous) =>
+      existing
+        ? previous.map((saved) => (saved.id === existing.id ? list : saved))
+        : [...previous, list],
+    )
+    setSelectedSavedListId(list.id)
+    setSavedListMessage(`Lista “${name}” guardada.`)
+  }
+
+  function loadShoppingList(list) {
+    const productsById = new Map(
+      [...allCatalogProducts, ...products].map((product) => [String(product.id), product]),
+    )
+    setCart(
+      list.items
+        .map((item) => {
+          const currentProduct = productsById.get(String(item.productId)) || item.product
+          return currentProduct ? { ...currentProduct, qty: item.qty } : null
+        })
+        .filter(Boolean),
+    )
+    setSelectedSavedListId(list.id)
+    setSavedListName(list.name)
+    setSavedListMessage(`Lista “${list.name}” cargada.`)
+  }
+
+  function deleteShoppingList(listId) {
+    setSavedLists((previous) => previous.filter((list) => list.id !== listId))
+    if (selectedSavedListId === listId) setSelectedSavedListId('')
+    setSavedListMessage('Lista eliminada.')
   }
 
   const cartCount = useMemo(
@@ -457,6 +835,7 @@ export default function App() {
         maxWorstTotal += offers[offers.length - 1].price * item.qty
         splitPicks[item.id] = offers[0]
       }
+      const maxAvailablePrice = offers[offers.length - 1]?.price
       for (const off of offers) {
         superNames[off.supermarket_slug] = off.supermarket_name
         if (!superMap[off.supermarket_slug]) {
@@ -465,10 +844,12 @@ export default function App() {
             name: off.supermarket_name,
             total: 0,
             matchedItems: 0,
+            maxComparableTotal: 0,
           }
         }
         superMap[off.supermarket_slug].total += off.price * item.qty
         superMap[off.supermarket_slug].matchedItems += 1
+        superMap[off.supermarket_slug].maxComparableTotal += maxAvailablePrice * item.qty
       }
     }
 
@@ -488,6 +869,7 @@ export default function App() {
           const s2 = slugs[j]
           let total = 0
           let covered = 0
+          let maxComparableTotal = 0
           const picks = {}
           for (const item of cart) {
             const offers = item.offers || []
@@ -497,10 +879,8 @@ export default function App() {
             if (pairOffers.length > 0) {
               covered += 1
               total += pairOffers[0].price * item.qty
+              maxComparableTotal += pairOffers[pairOffers.length - 1].price * item.qty
               picks[item.id] = pairOffers[0]
-            } else if (offers.length > 0) {
-              total += offers[0].price * item.qty
-              picks[item.id] = offers[0]
             }
           }
           if (
@@ -513,6 +893,7 @@ export default function App() {
               slugs: [s1, s2],
               total,
               covered,
+              maxComparableTotal,
               picks,
             }
           }
@@ -524,6 +905,7 @@ export default function App() {
         slugs: [bestOne.slug],
         total: bestOne.total,
         covered: bestOne.matchedItems,
+        maxComparableTotal: bestOne.maxComparableTotal,
         picks: splitPicks,
       }
     }
@@ -557,6 +939,7 @@ export default function App() {
         const data = await res.json()
         setStaticMode(true)
         setStaticCatalog(data)
+        setCatalogData(data)
         setCategories(data.categories || [])
         setBrands(normalizeBrands(data.brands))
       } catch (err) {
@@ -609,6 +992,7 @@ export default function App() {
         const data = await res.json()
         setStaticMode(true)
         setStaticCatalog(data)
+        setCatalogData(data)
         setCategories(data.categories || [])
         setBrands(normalizeBrands(data.brands))
         setProducts(data.products || [])
@@ -659,6 +1043,7 @@ export default function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data && Array.isArray(data.products)) {
+          setCatalogData(data)
           setAllCatalogProducts(data.products)
         }
       })
@@ -679,6 +1064,94 @@ export default function App() {
   useEffect(() => {
     setSelectedArticle('')
   }, [query, selectedCategory, selectedBrand])
+
+  const alertProductsById = useMemo(() => {
+    const source = allCatalogProducts.length > 0 ? allCatalogProducts : products
+    return new Map(source.map((product) => [String(product.id), product]))
+  }, [allCatalogProducts, products])
+
+  useEffect(() => {
+    if (
+      !notificationsEnabled ||
+      typeof Notification === 'undefined' ||
+      Notification.permission !== 'granted'
+    ) {
+      return
+    }
+
+    const reachedAlerts = priceAlerts.filter((alert) => {
+      const product = alertProductsById.get(String(alert.productId))
+      return (
+        !alert.notified &&
+        product &&
+        Number(product.min_price) < Number(alert.targetPrice)
+      )
+    })
+    if (reachedAlerts.length === 0) return
+
+    const notifiedIds = []
+    for (const alert of reachedAlerts) {
+      const product = alertProductsById.get(String(alert.productId))
+      try {
+        new Notification('Súper Pepito: llegó a tu precio', {
+          body: `${product.name}: ${formatUYU(product.min_price)} (objetivo ${formatUYU(alert.targetPrice)})`,
+        })
+        notifiedIds.push(alert.id)
+      } catch (error) {
+        console.error('No se pudo mostrar la notificación de precio:', error)
+      }
+    }
+    if (notifiedIds.length > 0) {
+      setPriceAlerts((previous) =>
+        previous.map((alert) =>
+          notifiedIds.includes(alert.id) ? { ...alert, notified: true } : alert,
+        ),
+      )
+    }
+  }, [alertProductsById, notificationsEnabled, priceAlerts])
+
+  const scraperHealth = useMemo(() => {
+    if (catalogData?.scraper_health) {
+      return { ...catalogData.scraper_health, isFallback: false }
+    }
+
+    const storeStats = new Map()
+    for (const product of allCatalogProducts) {
+      for (const offer of product.offers || []) {
+        const stats = storeStats.get(offer.supermarket_slug) || {
+          slug: offer.supermarket_slug,
+          name: offer.supermarket_name,
+          offer_count: 0,
+          last_updated_at: null,
+        }
+        stats.offer_count += 1
+        if (
+          offer.last_scraped_at &&
+          (!stats.last_updated_at || offer.last_scraped_at > stats.last_updated_at)
+        ) {
+          stats.last_updated_at = offer.last_scraped_at
+        }
+        storeStats.set(offer.supermarket_slug, stats)
+      }
+    }
+    const stores = catalogData?.supermarkets || [...storeStats.values()]
+    return {
+      latest_session: null,
+      isFallback: true,
+      supermarkets: stores.map((store) => {
+        const stats = storeStats.get(store.slug)
+        return {
+          ...store,
+          offer_count: Number(store.offer_count ?? stats?.offer_count ?? 0),
+          last_updated_at: store.last_updated_at || stats?.last_updated_at || null,
+          last_checked_at: stats?.last_updated_at || null,
+          last_result: '',
+          last_error: '',
+          last_search_url: '',
+        }
+      }),
+    }
+  }, [allCatalogProducts, catalogData])
 
   const sortedProducts = useMemo(() => {
     const copy = [...products]
@@ -870,7 +1343,14 @@ export default function App() {
         ? cartSummary.bestTwo?.total || cartSummary.splitTotal
         : cartSummary.splitTotal
 
-  const activeCartSavings = Math.max(0, cartSummary.maxSingleTotal - activeCartTotal)
+  const activeCartSavings = Math.max(
+    0,
+    cartStrategy === 'one' && cartSummary.bestOne
+      ? cartSummary.bestOne.maxComparableTotal - cartSummary.bestOne.total
+      : cartStrategy === 'two' && cartSummary.bestTwo
+        ? cartSummary.bestTwo.maxComparableTotal - cartSummary.bestTwo.total
+        : cartSummary.maxSingleTotal - cartSummary.splitTotal,
+  )
 
   return (
     <>
@@ -920,9 +1400,23 @@ export default function App() {
             >
               🍳 Recetas ({recipes.length})
             </button>
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === 'alerts' ? 'active' : ''}`}
+              onClick={() => setActiveTab('alerts')}
+            >
+              🔔 Alertas
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === 'health' ? 'active' : ''}`}
+              onClick={() => setActiveTab('health')}
+            >
+              📊 Estado
+            </button>
           </div>
 
-          <div className="search-box">
+          {activeTab !== 'alerts' && activeTab !== 'health' && <div className="search-box">
             <svg
               className="search-icon"
               width="16"
@@ -950,7 +1444,7 @@ export default function App() {
                   : setQuery(e.target.value)
               }
             />
-          </div>
+          </div>}
 
           {activeTab === 'shop' && (
             <button className="btn-refresh" onClick={handleScrapeNow} disabled={scraping}>
@@ -1035,6 +1529,11 @@ export default function App() {
                   cartQty={inCart ? inCart.qty : 0}
                   onAdd={addToCart}
                   onChangeQty={updateCartQty}
+                  onSetAlert={setAlertProduct}
+                  onShowHistory={setHistoryProduct}
+                  trackedAlert={priceAlerts.some(
+                    (alert) => String(alert.productId) === String(product.id),
+                  )}
                 />
               )
             })}
@@ -1140,6 +1639,220 @@ export default function App() {
             </div>
           </main>
         </>
+      ) : activeTab === 'alerts' ? (
+        <main className="container feature-page">
+          <section className="feature-hero">
+            <div>
+              <span className="feature-eyebrow">TU AHORRO, BAJO CONTROL</span>
+              <h1>Alertas de precio</h1>
+              <p>
+                Guardá un precio objetivo y revisá de un vistazo qué productos ya llegaron a tu
+                presupuesto.
+              </p>
+            </div>
+            <div className="feature-hero-action">
+              <span className={`notification-indicator ${notificationsEnabled ? 'enabled' : ''}`}>
+                {notificationsEnabled ? 'Notificaciones activas' : 'Notificaciones opcionales'}
+              </span>
+              <button
+                type="button"
+                className="feature-primary-btn"
+                onClick={enablePriceNotifications}
+                disabled={notificationsEnabled}
+              >
+                {notificationsEnabled ? '✓ Activadas' : 'Activar notificaciones'}
+              </button>
+            </div>
+          </section>
+
+          {message && <div className="feature-inline-message" role="status">{message}</div>}
+
+          <div className="feature-section-heading">
+            <div>
+              <h2>Productos que seguís</h2>
+              <p>Las alertas se comprueban al abrir la aplicación.</p>
+            </div>
+            <span className="feature-count">
+              {priceAlerts.length} {priceAlerts.length === 1 ? 'alerta' : 'alertas'}
+            </span>
+          </div>
+
+          {priceAlerts.length === 0 ? (
+            <div className="feature-empty">
+              <span>🔔</span>
+              <strong>Todavía no seguís ningún precio</strong>
+              <p>Usá “Avisarme” en cualquier producto para crear tu primera alerta.</p>
+              <button
+                type="button"
+                className="feature-secondary-btn"
+                onClick={() => setActiveTab('shop')}
+              >
+                Explorar productos
+              </button>
+            </div>
+          ) : (
+            <div className="feature-card-grid">
+              {priceAlerts.map((alert) => {
+                const product = alertProductsById.get(String(alert.productId))
+                const currentPrice = product?.min_price
+                const reached =
+                  Number.isFinite(Number(currentPrice)) &&
+                  Number(currentPrice) < Number(alert.targetPrice)
+                return (
+                  <article className={`alert-card ${reached ? 'reached' : ''}`} key={alert.id}>
+                    <div className="alert-card-top">
+                      <span className={`alert-state ${reached ? 'reached' : ''}`}>
+                        {reached ? '✓ Objetivo alcanzado' : 'En seguimiento'}
+                      </span>
+                      <button
+                        type="button"
+                        className="feature-icon-btn"
+                        onClick={() => removePriceAlert(alert.id)}
+                        aria-label={`Eliminar alerta de ${alert.name}`}
+                        title="Eliminar alerta"
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <h3>{product?.name || alert.name}</h3>
+                    <div className="alert-prices">
+                      <div>
+                        <span>Precio actual</span>
+                        <strong>{currentPrice == null ? 'Sin datos' : formatUYU(currentPrice)}</strong>
+                      </div>
+                      <div>
+                        <span>Tu objetivo</span>
+                        <strong>{formatUYU(alert.targetPrice)}</strong>
+                      </div>
+                    </div>
+                    <div className="alert-card-actions">
+                      {product && (
+                        <button
+                          type="button"
+                          className="feature-secondary-btn"
+                          onClick={() => setAlertProduct(product)}
+                        >
+                          Editar objetivo
+                        </button>
+                      )}
+                      {product && (
+                        <button
+                          type="button"
+                          className="feature-text-btn"
+                          onClick={() => setHistoryProduct(product)}
+                        >
+                          Ver historial
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </main>
+      ) : activeTab === 'health' ? (
+        <main className="container feature-page">
+          <section className="feature-hero health-hero">
+            <div>
+              <span className="feature-eyebrow">TRANSPARENCIA DEL CATÁLOGO</span>
+              <h1>Estado de los precios</h1>
+              <p>
+                Consultá cuándo se actualizó cada supermercado y si la última búsqueda tuvo
+                problemas.
+              </p>
+            </div>
+            <div className="health-catalog-date">
+              <span>Catálogo publicado</span>
+              <strong>{formatLocalDate(catalogData?.generated_at)}</strong>
+            </div>
+          </section>
+
+          {scraperHealth.isFallback && (
+            <div className="health-notice">
+              Este catálogo todavía no incluye el detalle de ejecuciones del scraper. Se muestran
+              las fechas de los precios disponibles; la próxima exportación agregará el estado por
+              supermercado.
+            </div>
+          )}
+
+          {scraperHealth.latest_session && (
+            <section className="health-session-card">
+              <div>
+                <span className="feature-eyebrow">ÚLTIMA EJECUCIÓN</span>
+                <h2>{formatLocalDate(scraperHealth.latest_session.started_at)}</h2>
+              </div>
+              <div className="health-session-stats">
+                <span>
+                  <strong>{scraperHealth.latest_session.items_downloaded || 0}</strong> precios
+                  obtenidos
+                </span>
+                <span
+                  className={
+                    scraperHealth.latest_session.error_count > 0 ? 'health-error-text' : ''
+                  }
+                >
+                  <strong>{scraperHealth.latest_session.error_count || 0}</strong> errores
+                </span>
+                <span>{scraperHealth.latest_session.status || 'Sin estado'}</span>
+              </div>
+            </section>
+          )}
+
+          <div className="health-grid">
+            {scraperHealth.supermarkets.map((store) => {
+              const status = store.last_result || ''
+              const stateClass =
+                status === 'error'
+                  ? 'failed'
+                  : status === 'no_results'
+                    ? 'warning'
+                    : status
+                      ? 'healthy'
+                      : 'unknown'
+              const statusLabel =
+                status === 'error'
+                  ? 'Error en la búsqueda'
+                  : status === 'no_results'
+                    ? 'Sin resultados'
+                    : status
+                      ? 'Búsqueda completada'
+                      : 'Sin ejecución registrada'
+              return (
+                <article className="health-card" key={store.slug}>
+                  <div className="health-card-heading">
+                    <div>
+                      <h2>{store.name}</h2>
+                      <span>
+                        {Number(store.offer_count || 0).toLocaleString('es-UY')} ofertas en catálogo
+                      </span>
+                    </div>
+                    <span className={`health-status ${stateClass}`} title={statusLabel} />
+                  </div>
+                  <div className="health-card-detail">
+                    <span>Último precio registrado</span>
+                    <strong>{formatLocalDate(store.last_updated_at || store.last_checked_at)}</strong>
+                  </div>
+                  <div className="health-card-detail">
+                    <span>Última búsqueda</span>
+                    <strong>{store.last_query || statusLabel}</strong>
+                  </div>
+                  {store.last_error && <p className="health-store-error">{store.last_error}</p>}
+                  {store.last_search_url && (
+                    <a
+                      className="health-search-link"
+                      href={store.last_search_url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Revisar búsqueda ↗
+                    </a>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+        </main>
       ) : (
         <>
           <nav className="aisles-bar" aria-label="Pasillos">
@@ -1321,6 +2034,11 @@ export default function App() {
                               cartQty={inCart ? inCart.qty : 0}
                               onAdd={addToCart}
                               onChangeQty={updateCartQty}
+                              onSetAlert={setAlertProduct}
+                              onShowHistory={setHistoryProduct}
+                              trackedAlert={priceAlerts.some(
+                                (alert) => String(alert.productId) === String(product.id),
+                              )}
                             />
                           )
                         })}
@@ -1368,6 +2086,81 @@ export default function App() {
               </div>
 
               <div className="drawer-body">
+                <section className="saved-lists-box">
+                  <div className="saved-lists-heading">
+                    <div>
+                      <strong>Mis listas</strong>
+                      <span>Guardadas en este navegador</span>
+                    </div>
+                    <span aria-hidden="true">📋</span>
+                  </div>
+                  <div className="saved-list-save-row">
+                    <input
+                      type="text"
+                      value={savedListName}
+                      onChange={(event) => {
+                        setSavedListName(event.target.value)
+                        setSavedListMessage('')
+                      }}
+                      placeholder="Nombre de la lista"
+                      aria-label="Nombre de la lista de compras"
+                    />
+                    <button
+                      type="button"
+                      className="saved-list-save-btn"
+                      onClick={saveShoppingList}
+                      disabled={cart.length === 0}
+                    >
+                      Guardar
+                    </button>
+                  </div>
+                  {savedLists.length > 0 && (
+                    <div className="saved-list-load-row">
+                      <select
+                        value={selectedSavedListId}
+                        onChange={(event) => {
+                          const list = savedLists.find((item) => item.id === event.target.value)
+                          setSelectedSavedListId(event.target.value)
+                          setSavedListName(list?.name || '')
+                          setSavedListMessage('')
+                        }}
+                        aria-label="Elegir una lista guardada"
+                      >
+                        <option value="">Elegir lista guardada...</option>
+                        {savedLists.map((list) => (
+                          <option key={list.id} value={list.id}>
+                            {list.name} ({list.items.length})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="saved-list-load-btn"
+                        disabled={!selectedSavedListId}
+                        onClick={() => {
+                          const list = savedLists.find((item) => item.id === selectedSavedListId)
+                          if (list) loadShoppingList(list)
+                        }}
+                      >
+                        Cargar
+                      </button>
+                      <button
+                        type="button"
+                        className="saved-list-delete-btn"
+                        disabled={!selectedSavedListId}
+                        onClick={() => deleteShoppingList(selectedSavedListId)}
+                        aria-label="Eliminar lista seleccionada"
+                        title="Eliminar lista"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
+                  {savedListMessage && (
+                    <p className="saved-list-message" role="status">{savedListMessage}</p>
+                  )}
+                </section>
+
                 {cart.length === 0 ? (
                   <div className="empty">
                     Tu ticket está vacío. Agregá productos desde los estantes con{' '}
@@ -1389,7 +2182,7 @@ export default function App() {
                           🏪 1 Súper
                           <span className="strategy-sub">
                             {cartSummary.bestOne
-                              ? `${cartSummary.bestOne.name}: ${formatUYU(cartSummary.bestOne.total)}`
+                              ? `${cartSummary.bestOne.name}: ${formatUYU(cartSummary.bestOne.total)} · ${cartSummary.bestOne.matchedItems}/${cart.length}`
                               : '$ 0'}
                           </span>
                         </button>
@@ -1401,7 +2194,7 @@ export default function App() {
                           ⚡ 2 Súpers
                           <span className="strategy-sub">
                             {cartSummary.bestTwo
-                              ? formatUYU(cartSummary.bestTwo.total)
+                              ? `${formatUYU(cartSummary.bestTwo.total)} · ${cartSummary.bestTwo.covered}/${cart.length}`
                               : '$ 0'}
                           </span>
                         </button>
@@ -1419,10 +2212,16 @@ export default function App() {
                       <p className="strategy-explain">
                         {cartStrategy === 'two' && cartSummary.bestTwo ? (
                           <>
-                            Dividiendo entre{' '}
-                            <strong>{cartSummary.bestTwo.pair.join(' + ')}</strong>
-                            {cartSummary.bestOne &&
-                            cartSummary.bestOne.total > cartSummary.bestTwo.total ? (
+                            Comprando en <strong>{cartSummary.bestTwo.pair.join(' + ')}</strong>,
+                            hay ofertas para{' '}
+                            <strong>
+                              {cartSummary.bestTwo.covered}/{cart.length}
+                            </strong>{' '}
+                            productos.
+                            {cartSummary.bestTwo.covered < cart.length ? (
+                              <> Los faltantes no se incluyen en el total.</>
+                            ) : cartSummary.bestOne?.matchedItems === cart.length &&
+                              cartSummary.bestOne.total > cartSummary.bestTwo.total ? (
                               <>
                                 {' '}
                                 ahorrás{' '}
@@ -1434,17 +2233,22 @@ export default function App() {
                                 frente a comprar todo en {cartSummary.bestOne.name}.
                               </>
                             ) : (
-                              '.'
+                              null
                             )}
                           </>
                         ) : cartStrategy === 'one' && cartSummary.bestOne ? (
                           <>
-                            Comprando cómodo todo en{' '}
+                            Comprando en{' '}
                             <strong>{cartSummary.bestOne.name}</strong> (
                             {cartSummary.bestOne.matchedItems}/{cart.length} prod.).
+                            {cartSummary.bestOne.matchedItems < cart.length &&
+                              ' Los faltantes no se incluyen en el total.'}
                           </>
                         ) : (
-                          <>Eligiendo el precio más bajo producto por producto sin límite de súpers.</>
+                          <>
+                            Eligiendo el menor precio disponible producto por producto, sin límite
+                            de súpers.
+                          </>
                         )}
                       </p>
                     </div>
@@ -1452,12 +2256,12 @@ export default function App() {
                     <div className="cart-list">
                       {cart.map((item) => {
                         const offers = item.offers || []
-                        let chosenOffer = offers[0]
+                        let chosenOffer = cartStrategy === 'split' ? offers[0] : null
                         if (cartStrategy === 'one' && cartSummary.bestOne) {
                           chosenOffer =
                             offers.find(
                               (o) => o.supermarket_slug === cartSummary.bestOne.slug,
-                            ) || offers[0]
+                            ) || null
                         } else if (
                           cartStrategy === 'two' &&
                           cartSummary.bestTwo?.picks?.[item.id]
@@ -1474,14 +2278,22 @@ export default function App() {
                                 {item.name}
                               </div>
                               <div className="cart-item-meta">
-                                <span
-                                  className="super-dot"
-                                  style={{ backgroundColor: dot }}
-                                />
-                                <span>
-                                  {chosenOffer?.supermarket_name || item.cheapest_supermarket} ·{' '}
-                                  {formatUYU(chosenOffer?.price ?? item.min_price)} c/u
-                                </span>
+                                {chosenOffer ? (
+                                  <>
+                                    <span
+                                      className="super-dot"
+                                      style={{ backgroundColor: dot }}
+                                    />
+                                    <span>
+                                      {chosenOffer.supermarket_name} ·{' '}
+                                      {formatUYU(chosenOffer.price)} c/u
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="cart-item-unavailable">
+                                    No disponible en esta selección
+                                  </span>
+                                )}
                               </div>
                             </div>
                             <div className="cart-item-actions">
@@ -1535,7 +2347,7 @@ export default function App() {
                   </div>
                   <div className="receipt-footer-actions">
                     <div className="rubber-stamp">
-                      AHORRÁS {formatUYU(activeCartSavings)}
+                      AHORRO DISPONIBLE {formatUYU(activeCartSavings)}
                     </div>
                     <button
                       type="button"
@@ -1551,6 +2363,24 @@ export default function App() {
             <div className="receipt-edge-bottom" />
           </aside>
         </div>
+      )}
+      {alertProduct && (
+        <PriceAlertModal
+          product={alertProduct}
+          initialTarget={
+            priceAlerts.find(
+              (alert) => String(alert.productId) === String(alertProduct.id),
+            )?.targetPrice
+          }
+          onClose={() => setAlertProduct(null)}
+          onSave={savePriceAlert}
+        />
+      )}
+      {historyProduct && (
+        <PriceHistoryModal
+          product={historyProduct}
+          onClose={() => setHistoryProduct(null)}
+        />
       )}
     </>
   )

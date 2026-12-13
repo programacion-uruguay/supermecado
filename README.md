@@ -10,7 +10,7 @@ Software de autoalimentación de precios de supermercados de Montevideo (Python 
 ## Estructura del proyecto
 - `scraper/`: Motor de recolección de precios, adaptadores por supermercado, normalización por EAN/nombre y base SQLite (`data/precios.db`).
 - `api/`: API REST en FastAPI para consultar productos, comparativas y disparar actualizaciones.
-- `web/`: Aplicación web en JavaScript (React + Vite) con buscador, filtros y comparador de precios.
+- `web/`: Aplicación web en JavaScript (React + Vite) con buscador, filtros, alertas, historial de precios, estado del scraper y comparador de compras.
 
 ## Cómo ejecutarlo localmente
 
@@ -56,6 +56,8 @@ npm install
 npm run dev
 ```
 Abrí `http://localhost:5173` en tu navegador.
+
+La web permite guardar alertas de precio y listas de compras en el navegador. Las notificaciones son opcionales y se revisan mientras la aplicación está abierta. El historial y el estado por supermercado se publican junto al catálogo en cada exportación del scraper. En el ticket, la estrategia de dos supermercados muestra por separado los artículos que no están disponibles en esa pareja.
 
 ## Subir a GitHub
 ```bash
