@@ -977,6 +977,28 @@ export default function App() {
           </nav>
 
           <main className="container">
+            <section className="shop-hero">
+              <div className="shop-hero-copy">
+                <span className="hero-eyebrow">
+                  <span className="hero-live-dot" />
+                  Tu mercado, más inteligente
+                </span>
+                <h1>Comprá mejor.<br />Sin dar mil vueltas.</h1>
+                <p>
+                  Compará precios de supermercados de Montevideo y encontrá el mejor para cada
+                  producto.
+                </p>
+              </div>
+              <div className="shop-hero-card" aria-label="Comparador de precios">
+                <span className="hero-card-icon">↗</span>
+                <span className="hero-card-label">Una compra más simple</span>
+                <strong>Más opciones.<br />Mejores precios.</strong>
+                <span className="hero-card-note">Todo en un mismo lugar</span>
+              </div>
+              <span className="hero-orbit hero-orbit-one" aria-hidden="true" />
+              <span className="hero-orbit hero-orbit-two" aria-hidden="true" />
+            </section>
+
             <div className="quick-chips">
               <span className="quick-label">Búsqueda rápida:</span>
               {QUICK_SEARCHES.map((term) => (
