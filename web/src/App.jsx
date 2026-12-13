@@ -20,6 +20,7 @@ const SUPERMARKET_COLORS = {
 }
 
 const QUICK_SEARCHES = ['Aceite', 'Yerba', 'Leche', 'Arroz', 'Fideos']
+const PRODUCTS_PER_PAGE = 24
 
 const CANASTA_BASICA_ITEMS = [
   { label: 'Yerba 1 kg', keywords: ['yerba', '1 kg'], fallback: ['yerba'] },
@@ -35,6 +36,40 @@ const CANASTA_BASICA_ITEMS = [
   { label: 'Detergente', keywords: ['detergente'], fallback: ['detergente'] },
   { label: 'Papel higiénico', keywords: ['papel', 'higienico'], fallback: ['papel higienico'] },
 ]
+
+function getPaginationPages(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1)
+  }
+
+  let start = Math.max(2, currentPage - 1)
+  let end = Math.min(totalPages - 1, currentPage + 1)
+  if (currentPage <= 2) end = Math.min(totalPages - 1, 3)
+  if (currentPage >= totalPages - 1) start = Math.max(2, totalPages - 2)
+
+  const pages = [1]
+  if (start > 2) pages.push('start-ellipsis')
+  for (let page = start; page <= end; page += 1) pages.push(page)
+  if (end < totalPages - 1) pages.push('end-ellipsis')
+  pages.push(totalPages)
+  return pages
+}
+
+function groupProductsByBrand(products) {
+  const groups = new Map()
+  for (const product of products) {
+    const title = getBrandLabel(product.brand)
+    const key = title.toLocaleLowerCase('es-UY')
+    if (!groups.has(key)) groups.set(key, { title, items: [] })
+    groups.get(key).items.push(product)
+  }
+  return [...groups.values()].sort((a, b) => a.title.localeCompare(b.title, 'es-UY'))
+}
+
+function getBrandLabel(brand) {
+  const label = brand?.trim()
+  return !label || label === '-' ? 'Sin marca' : label
+}
 
 function formatUYU(value) {
   return `$ ${Number(value).toLocaleString('es-UY', {
@@ -92,7 +127,7 @@ function ProductCard({ product, cartQty, onAdd, onChangeQty }) {
 
           <div className="card-info">
             <div className="card-brand-row">
-              <span className="card-brand">{product.brand || 'Sin marca'}</span>
+              <span className="card-brand">{getBrandLabel(product.brand)}</span>
               {product.unit_size && <span className="card-size">{product.unit_size}</span>}
             </div>
             <h2 className="card-title" title={product.name}>
@@ -236,6 +271,60 @@ function ProductCard({ product, cartQty, onAdd, onChangeQty }) {
   )
 }
 
+function ProductPagination({ currentPage, pageSize, totalItems, onPageChange }) {
+  const totalPages = Math.ceil(totalItems / pageSize)
+  if (totalPages <= 1) return null
+
+  const firstItem = (currentPage - 1) * pageSize + 1
+  const lastItem = Math.min(currentPage * pageSize, totalItems)
+  const pages = getPaginationPages(currentPage, totalPages)
+
+  return (
+    <nav className="pagination-wrap" aria-label="Paginación de productos">
+      <span className="pagination-summary">
+        Mostrando <strong>{firstItem}–{lastItem}</strong> de{' '}
+        <strong>{totalItems.toLocaleString('es-UY')}</strong> productos
+      </span>
+      <div className="pagination-controls">
+        <button
+          type="button"
+          className="page-arrow"
+          onClick={() => onPageChange(currentPage - 1)}
+          disabled={currentPage === 1}
+          aria-label="Página anterior"
+        >
+          ‹ <span>Anterior</span>
+        </button>
+        {pages.map((page) =>
+          typeof page === 'number' ? (
+            <button
+              key={page}
+              type="button"
+              className={`page-number ${page === currentPage ? 'active' : ''}`}
+              onClick={() => onPageChange(page)}
+              aria-label={`Ir a página ${page}`}
+              aria-current={page === currentPage ? 'page' : undefined}
+            >
+              {page}
+            </button>
+          ) : (
+            <span key={page} className="page-ellipsis" aria-hidden="true">…</span>
+          ),
+        )}
+        <button
+          type="button"
+          className="page-arrow"
+          onClick={() => onPageChange(currentPage + 1)}
+          disabled={currentPage === totalPages}
+          aria-label="Página siguiente"
+        >
+          <span>Siguiente</span> ›
+        </button>
+      </div>
+    </nav>
+  )
+}
+
 export default function App() {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
@@ -244,6 +333,7 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState('')
   const [selectedBrand, setSelectedBrand] = useState('')
   const [sortBy, setSortBy] = useState('min_price')
+  const [currentPage, setCurrentPage] = useState(1)
   const [activeTab, setActiveTab] = useState('shop')
   const [recipes, setRecipes] = useState([])
   const [allCatalogProducts, setAllCatalogProducts] = useState([])
@@ -536,6 +626,10 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [query, selectedCategory, selectedBrand, staticMode])
 
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [query, selectedCategory, selectedBrand, sortBy])
+
   const sortedProducts = useMemo(() => {
     const copy = [...products]
     if (sortBy === 'min_price') {
@@ -554,21 +648,32 @@ export default function App() {
     return copy
   }, [products, sortBy])
 
-  // Agrupar productos en estantes físicos por pasillo/categoría
+  const brandGroups = useMemo(() => groupProductsByBrand(sortedProducts), [sortedProducts])
+  const groupedProducts = useMemo(
+    () => brandGroups.flatMap((group) => group.items),
+    [brandGroups],
+  )
+  const totalPages = Math.max(1, Math.ceil(groupedProducts.length / PRODUCTS_PER_PAGE))
+  const activePage = Math.min(currentPage, totalPages)
+  const pageStart = (activePage - 1) * PRODUCTS_PER_PAGE
+  const pageEnd = Math.min(pageStart + PRODUCTS_PER_PAGE, groupedProducts.length)
+
+  // Recortar los grupos según el rango visible de la página.
   const shelfGroups = useMemo(() => {
-    if (sortedProducts.length === 0) return []
-    const groupsMap = {}
-    for (const p of sortedProducts) {
-      const cat = p.category || 'Almacén General'
-      if (!groupsMap[cat]) groupsMap[cat] = []
-      groupsMap[cat].push(p)
+    if (pageStart >= pageEnd) return []
+    const pageGroups = []
+    let groupOffset = 0
+    for (const group of brandGroups) {
+      const start = Math.max(0, pageStart - groupOffset)
+      const end = Math.min(group.items.length, pageEnd - groupOffset)
+      if (start < end) {
+        pageGroups.push({ title: group.title, items: group.items.slice(start, end) })
+      }
+      groupOffset += group.items.length
+      if (groupOffset >= pageEnd) break
     }
-    return Object.entries(groupsMap).map(([title, items], idx) => ({
-      title,
-      aisleNumber: idx + 1,
-      items,
-    }))
-  }, [sortedProducts])
+    return pageGroups
+  }, [brandGroups, pageStart, pageEnd])
 
   // Ticker de mayores brechas del día
   const tickerText = useMemo(() => {
@@ -1050,7 +1155,7 @@ export default function App() {
                   <option value="">Todas las marcas</option>
                   {brands.map((b) => (
                     <option key={b} value={b}>
-                      {b}
+                      {getBrandLabel(b)}
                     </option>
                   ))}
                 </select>
@@ -1077,37 +1182,51 @@ export default function App() {
                 <strong>yerba</strong> o <strong>leche</strong>.
               </div>
             ) : (
-              <div className="shelves-stack">
-                {shelfGroups.map((group) => (
-                  <section key={group.title}>
-                    <div className="shelf-header">
-                      <span className="shelf-aisle-sign">
-                        Pasillo {group.aisleNumber} · {group.title}
-                      </span>
-                      <span className="shelf-count">
-                        {group.items.length} en estante
-                      </span>
-                    </div>
+              <>
+                <ProductPagination
+                  currentPage={activePage}
+                  pageSize={PRODUCTS_PER_PAGE}
+                  totalItems={sortedProducts.length}
+                  onPageChange={setCurrentPage}
+                />
+                <div className="shelves-stack">
+                  {shelfGroups.map((group) => (
+                    <section key={group.title}>
+                      <div className="shelf-header">
+                        <span className="shelf-aisle-sign">
+                          Marca · {group.title}
+                        </span>
+                        <span className="shelf-count">
+                          {group.items.length} productos
+                        </span>
+                      </div>
 
-                    <div className="grid">
-                      {group.items.map((product) => {
-                        const inCart = cart.find((c) => c.id === product.id)
-                        return (
-                          <ProductCard
-                            key={product.id}
-                            product={product}
-                            cartQty={inCart ? inCart.qty : 0}
-                            onAdd={addToCart}
-                            onChangeQty={updateCartQty}
-                          />
-                        )
-                      })}
-                    </div>
+                      <div className="grid">
+                        {group.items.map((product) => {
+                          const inCart = cart.find((c) => c.id === product.id)
+                          return (
+                            <ProductCard
+                              key={product.id}
+                              product={product}
+                              cartQty={inCart ? inCart.qty : 0}
+                              onAdd={addToCart}
+                              onChangeQty={updateCartQty}
+                            />
+                          )
+                        })}
+                      </div>
 
-                    <div className="shelf-plank" />
-                  </section>
-                ))}
-              </div>
+                      <div className="shelf-plank" />
+                    </section>
+                  ))}
+                </div>
+                <ProductPagination
+                  currentPage={activePage}
+                  pageSize={PRODUCTS_PER_PAGE}
+                  totalItems={sortedProducts.length}
+                  onPageChange={setCurrentPage}
+                />
+              </>
             )}
 
             <footer className="footer">
