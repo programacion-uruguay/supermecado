@@ -8,6 +8,7 @@ import scraper.export_static as export_static
 from scraper.db import (
     expand_category_aliases,
     get_connection,
+    infer_sub_category,
     init_db,
     normalize_category,
     upsert_offer,
@@ -18,6 +19,16 @@ CATALOG_PATH = Path(__file__).resolve().parent.parent / "web" / "public" / "data
 
 
 class CategoryNormalizationTests(unittest.TestCase):
+    def test_infer_sub_category_reclassifies_generic_infusions(self):
+        self.assertEqual(infer_sub_category("Yerba BALDO 1 kg", "Almacén"), "Yerba")
+        self.assertEqual(infer_sub_category("Café BRACAFÉ 170 g", "Desayuno y Dulces"), "Café")
+        self.assertEqual(infer_sub_category("Te LIPTON Yellow Label 20 sobres", "Desayuno y Dulces"), "Té")
+        self.assertEqual(
+            infer_sub_category("Detergente cristalino NEVEX té verde y pera 750 ml", "Almacén"),
+            "Almacén",
+        )
+        self.assertEqual(normalize_category("Almacén", "Yerba BALDO 1 kg"), "Café, Té y Yerba")
+
     def test_normalize_category_merges_cafe_te_y_yerba(self):
         for raw in ("Café", "Cafe", "Té", "Te", "Café y Té", "Yerba", "Café, Té y Yerba"):
             self.assertEqual(normalize_category(raw), "Café, Té y Yerba")

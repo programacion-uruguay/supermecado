@@ -194,12 +194,61 @@ for _raw_alias, _canonical in CATEGORY_METADATA.get("categoryAliases", {}).items
         CATEGORY_ALIASES[_norm_canonical] = _canonical
     CATEGORY_RAW_GROUPS.setdefault(_canonical, set()).update({_raw_alias, _canonical})
 
+SUBCATEGORY_ALIASES: dict[str, str] = {}
+for _raw_sub, _canonical_sub in CATEGORY_METADATA.get("subCategoryAliases", {}).items():
+    _norm_sub = normalize_text(_raw_sub)
+    if _norm_sub:
+        SUBCATEGORY_ALIASES[_norm_sub] = _canonical_sub
 
-def normalize_category(category: str) -> str:
+GENERIC_CATEGORIES = {
+    "",
+    "general",
+    "otros",
+    "almacen",
+    "desayuno y dulces",
+    "recetas pastas y carnes",
+}
+
+
+def normalize_sub_category(category: str) -> str:
     clean = (category or "").strip()
     if not clean:
         return ""
-    return CATEGORY_ALIASES.get(normalize_text(clean), clean)
+    return SUBCATEGORY_ALIASES.get(normalize_text(clean), clean)
+
+
+def infer_sub_category(title: str, category: str = "") -> str:
+    import re
+
+    norm_cat = normalize_text(category)
+    if norm_cat in GENERIC_CATEGORIES and title:
+        norm_title = normalize_text(title)
+        if re.search(r"\byerba\b", norm_title):
+            return "Yerba"
+        if re.search(
+            r"^(?:cafe|nescafe|bracafe|capuccino|cappuccino|capsulas?\s+de\s+cafe)\b",
+            norm_title,
+        ) or (
+            re.search(r"\bcafe\b", norm_title)
+            and not re.search(
+                r"\b(?:gallet|alfajor|caramelo|bombones|chocolate|licor|helado|crema|yogur|leche|torta|postre|budin|esencia)\b",
+                norm_title,
+            )
+        ):
+            return "Café"
+        if re.search(r"^(?:te|infusion)\b", norm_title) and not re.search(
+            r"\b(?:yerba|detergente|shampoo|jabon|gallet|helado|bebida|jugo)\b",
+            norm_title,
+        ):
+            return "Té"
+    return normalize_sub_category(category)
+
+
+def normalize_category(category: str, title: str = "") -> str:
+    sub = infer_sub_category(title, category) if title else (category or "").strip()
+    if not sub:
+        return ""
+    return CATEGORY_ALIASES.get(normalize_text(sub), sub)
 
 
 def expand_category_aliases(category: str) -> list[str]:
@@ -723,7 +772,7 @@ def backfill_products_metadata(db_path: Path = DB_PATH) -> int:
                 new_brand = new_brand.title()
             new_size = r["unit_size"] or inferred_size
             new_key = build_canonical_key(r["display_name"], new_brand, new_size)
-            new_category = normalize_category(r["category"] or "") or "General"
+            new_category = normalize_category(r["category"] or "", r["display_name"] or "") or "General"
             ing_key, d_tags = infer_ingredient_and_diet_tags(r["display_name"], new_category)
             new_ing = ing_key or (r["ingredient_key"] or "")
             new_tags = d_tags or (r["diet_tags"] or "")

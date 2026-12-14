@@ -414,10 +414,61 @@ const CATEGORY_ALIASES = new Map(
   ]),
 )
 
+const SUBCATEGORY_ALIASES = new Map(
+  Object.entries(categoryMetadata.subCategoryAliases || {}).map(([alias, canonical]) => [
+    normalizeBrandText(alias),
+    canonical,
+  ]),
+)
+
+const GENERIC_CATEGORIES = new Set([
+  '',
+  'general',
+  'otros',
+  'almacen',
+  'desayuno y dulces',
+  'recetas pastas y carnes',
+])
+
+function normalizeSubCategory(category) {
+  const label = (category || '').trim()
+  if (!label) return ''
+  return SUBCATEGORY_ALIASES.get(normalizeBrandText(label)) || label
+}
+
+function inferSubCategory(productName, rawCategory) {
+  const normCat = normalizeBrandText(rawCategory)
+  if (GENERIC_CATEGORIES.has(normCat) && productName) {
+    const normTitle = normalizeBrandText(productName)
+    if (/\byerba\b/.test(normTitle)) return 'Yerba'
+    if (
+      /^(?:cafe|nescafe|bracafe|capuccino|cappuccino|capsulas?\s+de\s+cafe)\b/.test(normTitle) ||
+      (/\bcafe\b/.test(normTitle) &&
+        !/\b(?:gallet|alfajor|caramelo|bombones|chocolate|licor|helado|crema|yogur|leche|torta|postre|budin|esencia)\b/.test(
+          normTitle,
+        ))
+    ) {
+      return 'Café'
+    }
+    if (
+      /^(?:te|infusion)\b/.test(normTitle) &&
+      !/\b(?:yerba|detergente|shampoo|jabon|gallet|helado|bebida|jugo)\b/.test(normTitle)
+    ) {
+      return 'Té'
+    }
+  }
+  return normalizeSubCategory(rawCategory)
+}
+
 function normalizeCategory(category) {
   const label = (category || '').trim()
   if (!label) return ''
   return CATEGORY_ALIASES.get(normalizeBrandText(label)) || label
+}
+
+function normalizeProductCategory(product) {
+  if (!product) return ''
+  return normalizeCategory(inferSubCategory(product.name, product.category))
 }
 
 function normalizeCategories(categoryList) {
@@ -968,6 +1019,7 @@ export default function App() {
   const [brands, setBrands] = useState([])
   const [query, setQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
+  const [selectedSubCategory, setSelectedSubCategory] = useState('')
   const [selectedBrand, setSelectedBrand] = useState('')
   const [selectedArticle, setSelectedArticle] = useState('')
   const [sortBy, setSortBy] = useState('min_price')
@@ -1310,7 +1362,7 @@ export default function App() {
           const inBrand = normalizeBrand(p.brand, p.name).toLowerCase().includes(qLower)
           if (!inName && !inBrand) return false
         }
-        if (selectedCategory && normalizeCategory(p.category) !== selectedCategory) return false
+        if (selectedCategory && normalizeProductCategory(p) !== selectedCategory) return false
         if (
           selectedBrand &&
           normalizeBrand(p.brand, p.name).toLocaleLowerCase('es-UY') !==
@@ -1411,10 +1463,14 @@ export default function App() {
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [query, selectedCategory, selectedBrand, selectedArticle, sortBy])
+  }, [query, selectedCategory, selectedSubCategory, selectedBrand, selectedArticle, sortBy])
 
   useEffect(() => {
     setSelectedArticle('')
+  }, [query, selectedCategory, selectedBrand])
+
+  useEffect(() => {
+    setSelectedSubCategory('')
   }, [query, selectedCategory, selectedBrand])
 
   const alertProductsById = useMemo(() => {
@@ -1545,17 +1601,33 @@ export default function App() {
       .sort((a, b) => a.label.localeCompare(b.label, 'es-UY'))
   }, [products, selectedBrand])
 
-  const displayedProducts = useMemo(
-    () =>
-      selectedArticle
-        ? sortedProducts.filter(
-            (product) =>
-              (product.ingredient_key?.trim().toLocaleLowerCase('es-UY') || 'otros') ===
-              selectedArticle,
-          )
-        : sortedProducts,
-    [sortedProducts, selectedArticle],
-  )
+  const subCategoryOptions = useMemo(() => {
+    if (!selectedCategory) return []
+    const counts = new Map()
+    for (const product of sortedProducts) {
+      const sub = inferSubCategory(product.name, product.category) || 'Otros'
+      counts.set(sub, (counts.get(sub) || 0) + 1)
+    }
+    return [...counts.entries()]
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es-UY'))
+  }, [sortedProducts, selectedCategory])
+
+  const displayedProducts = useMemo(() => {
+    let list = sortedProducts
+    if (selectedSubCategory) {
+      list = list.filter(
+        (product) => (inferSubCategory(product.name, product.category) || 'Otros') === selectedSubCategory,
+      )
+    }
+    if (selectedArticle) {
+      list = list.filter(
+        (product) =>
+          (product.ingredient_key?.trim().toLocaleLowerCase('es-UY') || 'otros') === selectedArticle,
+      )
+    }
+    return list
+  }, [sortedProducts, selectedSubCategory, selectedArticle])
 
   const totalPages = Math.max(1, Math.ceil(displayedProducts.length / PRODUCTS_PER_PAGE))
   const activePage = Math.min(currentPage, totalPages)
@@ -1573,7 +1645,7 @@ export default function App() {
     if (visibleProducts.length === 0) return []
     const groupsMap = {}
     for (const product of visibleProducts) {
-      const category = normalizeCategory(product.category) || 'Almacén General'
+      const category = normalizeProductCategory(product) || 'Almacén General'
       if (!groupsMap[category]) groupsMap[category] = []
       groupsMap[category].push(product)
     }
@@ -2291,6 +2363,34 @@ export default function App() {
                 </select>
               </div>
             </div>
+
+            {selectedCategory && subCategoryOptions.length > 1 && (
+              <div className="sub-aisle-chips" role="group" aria-label="Sub-pasillos">
+                <span className="quick-label">Sub-pasillo:</span>
+                <button
+                  type="button"
+                  className={`chip sub-aisle-chip ${selectedSubCategory === '' ? 'active' : ''}`}
+                  onClick={() => setSelectedSubCategory('')}
+                >
+                  Todo
+                  <span className="sub-aisle-count">{sortedProducts.length}</span>
+                </button>
+                {subCategoryOptions.map((sub) => (
+                  <button
+                    key={sub.label}
+                    type="button"
+                    className={`chip sub-aisle-chip ${selectedSubCategory === sub.label ? 'active' : ''}`}
+                    onClick={() =>
+                      setSelectedSubCategory(selectedSubCategory === sub.label ? '' : sub.label)
+                    }
+                  >
+                    <span className="aisle-icon" aria-hidden="true">{categoryIcon(sub.label)}</span>
+                    {sub.label}
+                    <span className="sub-aisle-count">{sub.count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
             {loading ? (
               <div className="empty">Ordenando los estantes de la góndola...</div>

@@ -178,5 +178,19 @@
     "Almacén": "Almacén",
     "Otros": "Almacén",
     "General": "Almacén"
+  },
+  "subCategoryAliases": {
+    "Cafe": "Café",
+    "Te": "Té",
+    "Azucar": "Azúcar",
+    "Reposteria": "Repostería",
+    "Factura Seca": "Facturas secas",
+    "Untable": "Untables",
+    "Lacteos": "Lácteos",
+    "Pure": "Puré",
+    "Dieteticos": "Dietéticos",
+    "Panaderia Propia": "Panadería Propia",
+    "Rotiseria": "Rotisería",
+    "Varios Jugueteria": "Varios Juguetería"
   }
 }
