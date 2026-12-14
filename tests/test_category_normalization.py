@@ -14,19 +14,59 @@ from scraper.db import (
 )
 
 
+CATALOG_PATH = Path(__file__).resolve().parent.parent / "web" / "public" / "data" / "catalog.json"
+
+
 class CategoryNormalizationTests(unittest.TestCase):
-    def test_normalize_category_merges_cafe_and_te(self):
-        for raw in ("Café", "Cafe", "Té", "Te", "Café y Té"):
-            self.assertEqual(normalize_category(raw), "Café y Té")
-        self.assertEqual(normalize_category("Aceites"), "Aceites")
+    def test_normalize_category_merges_cafe_te_y_yerba(self):
+        for raw in ("Café", "Cafe", "Té", "Te", "Café y Té", "Yerba", "Café, Té y Yerba"):
+            self.assertEqual(normalize_category(raw), "Café, Té y Yerba")
+
+    def test_normalize_category_maps_consolidated_supermarket_aisles(self):
+        expected = {
+            "Aceites": "Aceites, Condimentos y Aderezos",
+            "Vinagres": "Aceites, Condimentos y Aderezos",
+            "Sal": "Aceites, Condimentos y Aderezos",
+            "Lácteos y Huevos": "Lácteos, Mantecas y Huevos",
+            "Lacteos": "Lácteos, Mantecas y Huevos",
+            "Crema de leche": "Lácteos, Mantecas y Huevos",
+            "Quesos y Muzzarellas": "Quesos",
+            "Untables": "Quesos",
+            "Blandos y Semiblandos": "Quesos",
+            "Panadería": "Panadería y Rotisería",
+            "Factura Seca": "Panadería y Rotisería",
+            "Facturas secas": "Panadería y Rotisería",
+            "Bebidas": "Bebidas sin Alcohol",
+            "Gaseosas y Refrescos": "Bebidas sin Alcohol",
+            "Cervezas": "Bebidas con Alcohol",
+            "Whisky y Licores": "Bebidas con Alcohol",
+            "Juguetes De Playa": "Juguetería",
+            "Varios Jugueteria": "Juguetería",
+            "Otros": "Almacén",
+            "General": "Almacén",
+        }
+        for raw, canonical in expected.items():
+            self.assertEqual(normalize_category(raw), canonical)
+
+    def test_catalog_categories_consolidate_to_27_aisles(self):
+        payload = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+        normalized = {
+            normalize_category(category)
+            for category in payload.get("categories", [])
+            if normalize_category(category)
+        }
+        self.assertEqual(len(normalized), 27)
+        self.assertIn("Café, Té y Yerba", normalized)
+        self.assertIn("Quesos", normalized)
+        self.assertIn("Juguetería", normalized)
 
     def test_expand_category_aliases_returns_all_variants(self):
         self.assertEqual(
-            expand_category_aliases("Café y Té"),
-            ["Cafe", "Café", "Café y Té", "Te", "Té"],
+            expand_category_aliases("Café, Té y Yerba"),
+            ["Cafe", "Café", "Café y Té", "Café, Té y Yerba", "Te", "Té", "Yerba"],
         )
 
-    def test_upsert_and_export_unifies_cafe_and_te(self):
+    def test_upsert_and_export_unifies_cafe_te_y_yerba(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             db_path = root / "prices.db"
@@ -55,6 +95,16 @@ class CategoryNormalizationTests(unittest.TestCase):
                     brand="Hornimans",
                     category="Té",
                 )
+                upsert_offer(
+                    conn,
+                    "devoto",
+                    "yerba-1",
+                    "Yerba Canarias 1Kg",
+                    245.0,
+                    "https://devoto.example/yerba",
+                    brand="Canarias",
+                    category="Yerba",
+                )
                 conn.commit()
             finally:
                 conn.close()
@@ -70,11 +120,11 @@ class CategoryNormalizationTests(unittest.TestCase):
                 exported = export_static.export_catalog(output_path)
 
             payload = json.loads(output_path.read_text(encoding="utf-8"))
-            self.assertEqual(exported, 2)
-            self.assertEqual(payload["categories"], ["Café y Té"])
+            self.assertEqual(exported, 3)
+            self.assertEqual(payload["categories"], ["Café, Té y Yerba"])
             self.assertEqual(
                 [p["category"] for p in payload["products"]],
-                ["Café y Té", "Café y Té"],
+                ["Café, Té y Yerba", "Café, Té y Yerba", "Café, Té y Yerba"],
             )
 
 

@@ -56,6 +56,14 @@ const SUPERMARKET_LOGO_BACKGROUNDS = {
 // mayúsculas ni tildes). Las reglas más específicas van primero.
 const CATEGORY_ICON_RULES = [
   [/todas?|^todos/, '🏪'],
+  [/^bebidas con alcohol|bebida blanca|whisky|licor|cerveza/, '🍺'],
+  [/^bebidas sin alcohol/, '🥤'],
+  [/^lacteos|^lacteo/, '🥛'],
+  [/^desayuno/, '🍪'],
+  [/^harinas/, '🌾'],
+  [/^carniceria/, '🥩'],
+  [/^recetas/, '🍲'],
+  [/^frutas y verduras/, '🥦'],
   [/pastas dentales|pasta dental/, '🪥'],
   [/accesorios de cocina|cocina/, '🍳'],
   [/aceite/, '🫒'],
@@ -115,7 +123,7 @@ const CATEGORY_ICON_RULES = [
   [/hortaliza|verdura|vegetal/, '🥦'],
   [/huevo/, '🥚'],
   [/iniciador de fuego|parrilla/, '🔥'],
-  [/juguete|peluche/, '🧸'],
+  [/jugueter|juguete|peluche/, '🧸'],
   [/lacteo|leche|yogurt/, '🥛'],
   [/mermelada/, '🍓'],
   [/papa/, '🥔'],
