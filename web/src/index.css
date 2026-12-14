@@ -276,10 +276,11 @@ body {
   max-width: 1280px;
   margin: 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 3px;
+  align-content: flex-start;
+  gap: 7px;
+  overflow: visible;
 }
 
 .aisle-prefix {
@@ -293,6 +294,10 @@ body {
 }
 
 .aisle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
   border: 2px solid var(--ink);
   background: var(--paper-card);
   color: var(--ink);
@@ -301,10 +306,15 @@ body {
   font-weight: 800;
   text-transform: uppercase;
   padding: 5px 11px;
-  white-space: nowrap;
   cursor: pointer;
   box-shadow: 2px 2px 0 var(--ink);
   transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.aisle-icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+  line-height: 1;
 }
 
 .aisle-pill:hover {
@@ -1533,7 +1543,8 @@ select:focus-visible {
 
 .aisles-inner {
   gap: 7px;
-  scrollbar-width: thin;
+  flex-wrap: wrap;
+  overflow: visible;
 }
 
 .aisle-prefix,
@@ -1546,7 +1557,11 @@ select:focus-visible {
 }
 
 .aisle-pill {
-  padding: 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px 11px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
@@ -1557,6 +1572,12 @@ select:focus-visible {
   font-weight: 700;
   text-transform: none;
   transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.aisle-icon {
+  flex-shrink: 0;
+  font-size: 0.95rem;
+  line-height: 1;
 }
 
 .aisle-pill:hover {
@@ -2338,7 +2359,8 @@ select:focus-visible {
   }
 
   .aisles-inner {
-    padding-bottom: 5px;
+    flex-wrap: wrap;
+    overflow: visible;
   }
 
   .container {

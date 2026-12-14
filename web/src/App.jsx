@@ -51,6 +51,91 @@ const SUPERMARKET_LOGO_BACKGROUNDS = {
   el_clon: '#48405d',
 }
 
+// Icono para cada pasillo/categoría según palabras clave (sin importar
+// mayúsculas ni tildes). Las reglas más específicas van primero.
+const CATEGORY_ICON_RULES = [
+  [/todas?|^todos/, '🏪'],
+  [/pastas dentales|pasta dental/, '🪥'],
+  [/accesorios de cocina|cocina/, '🍳'],
+  [/aceite/, '🫒'],
+  [/acondicionador.*ropa|ropa/, '👕'],
+  [/aderez/, '🥄'],
+  [/agua/, '💧'],
+  [/nutritiv|dietetic|sin tacc/, '🥗'],
+  [/almacen/, '🧺'],
+  [/aperitiv|sandwich/, '🥪'],
+  [/arrolladito/, '🌯'],
+  [/arroz/, '🍚'],
+  [/avena|cereal|grano/, '🌾'],
+  [/azucar|edulcorant|endulzant/, '🫙'],
+  [/bebida blanca|whisky|licor/, '🥃'],
+  [/bebida|gaseosa|refresco|soda/, '🥤'],
+  [/cafe/, '☕'],
+  [/^te$/, '🍵'],
+  [/yerba/, '🧉'],
+  [/jugo/, '🧃'],
+  [/cerveza/, '🍺'],
+  [/carne vacuna|carniceria|pollo|ave/, '🍗'],
+  [/carne/, '🥩'],
+  [/porcin|cerdo/, '🐖'],
+  [/pescado/, '🐟'],
+  [/queso|muzzarella|rallado|blandos|duros y semiduros/, '🧀'],
+  [/chocolate/, '🍫'],
+  [/gato|perro|mascota/, '🐶'],
+  [/condimento|^sal$|sal(?=\s|,|$)/, '🧂'],
+  [/congelad/, '❄️'],
+  [/conserva|enlatad|envasad|extracto de tomate|pure de tomate|pulpa de tomate/, '🥫'],
+  [/tomate/, '🍅'],
+  [/salsa/, '🍅'],
+  [/copetin|snack/, '🍿'],
+  [/crema de leche|mantecas|margarina|untable/, '🧈'],
+  [/capilar|shampoo|perfume|perfumeria|talco|mujer/, '🧴'],
+  [/desayuno/, '🥐'],
+  [/desinfectante/, '🧼'],
+  [/limpieza|detergente/, '🧹'],
+  [/dulce de leche/, '🍮'],
+  [/dulce|postre|gelatina|flan/, '🍮'],
+  [/embutido|fiambre|jamon|panceta|salame|fiambreria/, '🍖'],
+  [/empanada/, '🥟'],
+  [/encurtido/, '🥒'],
+  [/esencia/, '🌸'],
+  [/factura|panaderia|panificad|masa|reposteria/, '🥐'],
+  [/fideos|pasta fresca|pasta seca/, '🍝'],
+  [/film|papel/, '🧻'],
+  [/fruta/, '🍎'],
+  [/frutos secos|semilla/, '🥜'],
+  [/gallet/, '🍪'],
+  [/gomita|golosina|turron/, '🍬'],
+  [/legumbre|poroto/, '🫘'],
+  [/harina/, '🌾'],
+  [/helado/, '🍦'],
+  [/herramienta/, '🔧'],
+  [/higiene|jabon|esponja/, '🧼'],
+  [/hortaliza|verdura|vegetal/, '🥦'],
+  [/huevo/, '🥚'],
+  [/iniciador de fuego|parrilla/, '🔥'],
+  [/juguete|peluche/, '🧸'],
+  [/lacteo|leche|yogurt/, '🥛'],
+  [/mermelada/, '🍓'],
+  [/papa/, '🥔'],
+  [/pure/, '🥔'],
+  [/pizza/, '🍕'],
+  [/rotiseria/, '🍗'],
+  [/sopa/, '🍲'],
+  [/vinagre/, '🫒'],
+  [/especial/, '⭐'],
+]
+
+function categoryIcon(category) {
+  if (!category) return '🏪'
+  const normalized = category
+    .toLocaleLowerCase('es-UY')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+  const rule = CATEGORY_ICON_RULES.find(([pattern]) => pattern.test(normalized))
+  return rule ? rule[1] : '🛒'
+}
+
 function SupermarketLogo({ store }) {
   const [failed, setFailed] = useState(false)
   const initials = store.name
@@ -1614,6 +1699,7 @@ export default function App() {
                 className={`aisle-pill ${recipeCategory === '' ? 'active' : ''}`}
                 onClick={() => setRecipeCategory('')}
               >
+                <span className="aisle-icon" aria-hidden="true">🍳</span>
                 Todas las recetas
               </button>
               {recipeCategories.map((cat) => (
@@ -1623,6 +1709,7 @@ export default function App() {
                   className={`aisle-pill ${recipeCategory === cat ? 'active' : ''}`}
                   onClick={() => setRecipeCategory(cat)}
                 >
+                  <span className="aisle-icon" aria-hidden="true">{categoryIcon(cat)}</span>
                   {cat}
                 </button>
               ))}
@@ -1895,6 +1982,7 @@ export default function App() {
                 className={`aisle-pill ${selectedCategory === '' ? 'active' : ''}`}
                 onClick={() => setSelectedCategory('')}
               >
+                <span className="aisle-icon" aria-hidden="true">{categoryIcon('')}</span>
                 Todos los pasillos
               </button>
               {categories.map((cat) => (
@@ -1904,6 +1992,7 @@ export default function App() {
                   className={`aisle-pill ${selectedCategory === cat ? 'active' : ''}`}
                   onClick={() => setSelectedCategory(cat)}
                 >
+                  <span className="aisle-icon" aria-hidden="true">{categoryIcon(cat)}</span>
                   {cat}
                 </button>
               ))}
