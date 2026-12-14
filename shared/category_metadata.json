@@ -1,0 +1,8 @@
+{
+  "categoryAliases": {
+    "Café": "Café y Té",
+    "Cafe": "Café y Té",
+    "Té": "Café y Té",
+    "Te": "Café y Té"
+  }
+}

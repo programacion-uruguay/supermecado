@@ -3,7 +3,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 from typing import Optional
-from scraper.db import get_connection, infer_brand_and_size, init_db, utc_now_iso
+from scraper.db import get_connection, infer_brand_and_size, init_db, normalize_category, utc_now_iso
 
 PRICE_HISTORY_LIMIT = 12
 
@@ -102,12 +102,15 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
     init_db()
     conn = get_connection()
     try:
-        categories = [
-            r["category"]
-            for r in conn.execute(
-                "SELECT DISTINCT category FROM products WHERE category != '' ORDER BY category"
-            ).fetchall()
-        ]
+        categories = sorted(
+            {
+                normalized
+                for r in conn.execute(
+                    "SELECT DISTINCT category FROM products WHERE category != '' ORDER BY category"
+                ).fetchall()
+                if (normalized := normalize_category(r["category"]))
+            }
+        )
         supermarkets = [
             dict(r)
             for r in conn.execute(
@@ -194,7 +197,7 @@ def export_catalog(output_path: Path = DEFAULT_OUTPUT) -> int:
                     "name": prod["display_name"],
                     "brand": brand,
                     "unit_size": prod["unit_size"],
-                    "category": prod["category"],
+                    "category": normalize_category(prod["category"] or ""),
                     "ingredient_key": prod["ingredient_key"] or "",
                     "diet_tags": diet_tags,
                     "min_price": min_price,

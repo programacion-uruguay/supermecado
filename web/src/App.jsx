@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import brandMetadata from '../../shared/brand_metadata.json'
+import categoryMetadata from '../../shared/category_metadata.json'
 
 const SUPERMARKET_COLORS = {
   tienda_inglesa: '#0284c7',
@@ -394,6 +395,28 @@ function normalizeBrands(brandList) {
   for (const brand of brandList || []) {
     const label = normalizeBrand(brand)
     if (label) unique.set(label.toLocaleLowerCase('es-UY'), label)
+  }
+  return [...unique.values()].sort((a, b) => a.localeCompare(b, 'es-UY'))
+}
+
+const CATEGORY_ALIASES = new Map(
+  Object.entries(categoryMetadata.categoryAliases || {}).flatMap(([alias, canonical]) => [
+    [normalizeBrandText(alias), canonical],
+    [normalizeBrandText(canonical), canonical],
+  ]),
+)
+
+function normalizeCategory(category) {
+  const label = (category || '').trim()
+  if (!label) return ''
+  return CATEGORY_ALIASES.get(normalizeBrandText(label)) || label
+}
+
+function normalizeCategories(categoryList) {
+  const unique = new Map()
+  for (const category of categoryList || []) {
+    const label = normalizeCategory(category)
+    if (label) unique.set(normalizeBrandText(label), label)
   }
   return [...unique.values()].sort((a, b) => a.localeCompare(b, 'es-UY'))
 }
@@ -1248,7 +1271,7 @@ export default function App() {
         fetch('/api/brands'),
       ])
       if (catRes.ok && brandRes.ok) {
-        setCategories(await catRes.json())
+        setCategories(normalizeCategories(await catRes.json()))
         setBrands(normalizeBrands(await brandRes.json()))
         return
       }
@@ -1261,7 +1284,7 @@ export default function App() {
         setStaticMode(true)
         setStaticCatalog(data)
         setCatalogData(data)
-        setCategories(data.categories || [])
+        setCategories(normalizeCategories(data.categories))
         setBrands(normalizeBrands(data.brands))
       } catch (err) {
         console.error('Error cargando filtros:', err)
@@ -1279,7 +1302,7 @@ export default function App() {
           const inBrand = normalizeBrand(p.brand, p.name).toLowerCase().includes(qLower)
           if (!inName && !inBrand) return false
         }
-        if (selectedCategory && p.category !== selectedCategory) return false
+        if (selectedCategory && normalizeCategory(p.category) !== selectedCategory) return false
         if (
           selectedBrand &&
           normalizeBrand(p.brand, p.name).toLocaleLowerCase('es-UY') !==
@@ -1314,7 +1337,7 @@ export default function App() {
         setStaticMode(true)
         setStaticCatalog(data)
         setCatalogData(data)
-        setCategories(data.categories || [])
+        setCategories(normalizeCategories(data.categories))
         setBrands(normalizeBrands(data.brands))
         setProducts(data.products || [])
         setMessage('')
@@ -1542,7 +1565,7 @@ export default function App() {
     if (visibleProducts.length === 0) return []
     const groupsMap = {}
     for (const product of visibleProducts) {
-      const category = product.category || 'Almacén General'
+      const category = normalizeCategory(product.category) || 'Almacén General'
       if (!groupsMap[category]) groupsMap[category] = []
       groupsMap[category].push(product)
     }

@@ -181,6 +181,35 @@ PRODUCT_LIKE_BRAND_PREFIXES = {
     normalize_text(prefix) for prefix in BRAND_METADATA["productLikePrefixes"]
 }
 
+CATEGORY_METADATA_PATH = Path(__file__).resolve().parent.parent / "shared" / "category_metadata.json"
+CATEGORY_METADATA = json.loads(CATEGORY_METADATA_PATH.read_text(encoding="utf-8"))
+CATEGORY_ALIASES: dict[str, str] = {}
+CATEGORY_RAW_GROUPS: dict[str, set[str]] = {}
+for _raw_alias, _canonical in CATEGORY_METADATA.get("categoryAliases", {}).items():
+    _norm_alias = normalize_text(_raw_alias)
+    _norm_canonical = normalize_text(_canonical)
+    if _norm_alias:
+        CATEGORY_ALIASES[_norm_alias] = _canonical
+    if _norm_canonical:
+        CATEGORY_ALIASES[_norm_canonical] = _canonical
+    CATEGORY_RAW_GROUPS.setdefault(_canonical, set()).update({_raw_alias, _canonical})
+
+
+def normalize_category(category: str) -> str:
+    clean = (category or "").strip()
+    if not clean:
+        return ""
+    return CATEGORY_ALIASES.get(normalize_text(clean), clean)
+
+
+def expand_category_aliases(category: str) -> list[str]:
+    canonical = normalize_category(category)
+    if not canonical:
+        return []
+    raw_values = set(CATEGORY_RAW_GROUPS.get(canonical, set()))
+    raw_values.update({category.strip(), canonical})
+    return sorted(v for v in raw_values if v)
+
 
 def find_known_brand(text: str) -> str:
     import re
@@ -694,19 +723,21 @@ def backfill_products_metadata(db_path: Path = DB_PATH) -> int:
                 new_brand = new_brand.title()
             new_size = r["unit_size"] or inferred_size
             new_key = build_canonical_key(r["display_name"], new_brand, new_size)
-            ing_key, d_tags = infer_ingredient_and_diet_tags(r["display_name"], r["category"] or "")
+            new_category = normalize_category(r["category"] or "") or "General"
+            ing_key, d_tags = infer_ingredient_and_diet_tags(r["display_name"], new_category)
             new_ing = ing_key or (r["ingredient_key"] or "")
             new_tags = d_tags or (r["diet_tags"] or "")
             if (
                 new_brand != (r["brand"] or "")
                 or new_size != (r["unit_size"] or "")
                 or new_key != (r["canonical_key"] or "")
+                or new_category != (r["category"] or "")
                 or new_ing != (r["ingredient_key"] or "")
                 or new_tags != (r["diet_tags"] or "")
             ):
                 conn.execute(
-                    "UPDATE products SET brand = ?, unit_size = ?, canonical_key = ?, ingredient_key = ?, diet_tags = ? WHERE id = ?",
-                    (new_brand, new_size, new_key, new_ing, new_tags, r["id"]),
+                    "UPDATE products SET brand = ?, unit_size = ?, canonical_key = ?, category = ?, ingredient_key = ?, diet_tags = ? WHERE id = ?",
+                    (new_brand, new_size, new_key, new_category, new_ing, new_tags, r["id"]),
                 )
                 updated += 1
 
@@ -786,7 +817,8 @@ def upsert_offer(
     clean_ean = ean.strip() if ean and ean.strip() else None
     parsed_brand, parsed_size = infer_brand_and_size(title, brand)
     canonical_key = build_canonical_key(title, parsed_brand, parsed_size)
-    ing_key, d_tags = infer_ingredient_and_diet_tags(title, category)
+    clean_category = normalize_category(category) or "General"
+    ing_key, d_tags = infer_ingredient_and_diet_tags(title, clean_category)
 
     product_id = None
     if clean_ean:
@@ -814,7 +846,7 @@ def upsert_offer(
             INSERT INTO products (ean, normalized_name, canonical_key, display_name, brand, unit_size, category, ingredient_key, diet_tags)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (clean_ean, norm_name, canonical_key, title.strip(), parsed_brand, parsed_size, category.strip() or "General", ing_key, d_tags),
+            (clean_ean, norm_name, canonical_key, title.strip(), parsed_brand, parsed_size, clean_category, ing_key, d_tags),
         )
         product_id = cur.lastrowid
     else:

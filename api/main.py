@@ -2,7 +2,14 @@ import re
 from fastapi import FastAPI, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Optional
-from scraper.db import get_connection, infer_brand_and_size, init_db, normalize_text
+from scraper.db import (
+    expand_category_aliases,
+    get_connection,
+    infer_brand_and_size,
+    init_db,
+    normalize_category,
+    normalize_text,
+)
 from scraper.run import scrape_once, DEFAULT_QUERIES
 
 
@@ -74,7 +81,13 @@ def list_categories() -> list[str]:
         rows = conn.execute(
             "SELECT DISTINCT category FROM products WHERE category != '' ORDER BY category"
         ).fetchall()
-        return [r["category"] for r in rows]
+        return sorted(
+            {
+                normalized
+                for r in rows
+                if (normalized := normalize_category(r["category"]))
+            }
+        )
     finally:
         conn.close()
 
@@ -117,8 +130,10 @@ def search_products(
             params.extend([like, like])
 
         if category and category.strip():
-            where_clauses.append("p.category = ?")
-            params.append(category.strip())
+            aliases = expand_category_aliases(category)
+            placeholders = ", ".join("?" for _ in aliases)
+            where_clauses.append(f"p.category IN ({placeholders})")
+            params.extend(aliases)
 
         if brand and brand.strip():
             selected_brand = brand.strip()
@@ -222,7 +237,7 @@ def search_products(
                         else ""
                     ),
                     "unit_size": prod["unit_size"],
-                    "category": prod["category"],
+                    "category": normalize_category(prod["category"] or ""),
                     "ingredient_key": prod["ingredient_key"] or "",
                     "diet_tags": [t for t in (prod["diet_tags"] or "").split(",") if t],
                     "min_price": min_price,
