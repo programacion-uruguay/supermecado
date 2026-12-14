@@ -350,6 +350,184 @@ function SupermarketLogo({ store }) {
   )
 }
 
+const SHELF_CAROUSEL_LIMIT = 15
+
+function ShelfCarousel({
+  group,
+  cart,
+  onAdd,
+  onChangeQty,
+  onSetAlert,
+  onShowHistory,
+  priceAlerts,
+  onViewAll,
+}) {
+  const trackRef = useRef(null)
+  const targetScrollRef = useRef(null)
+  const resetTargetTimerRef = useRef(null)
+  const [canScrollLeft, setCanScrollLeft] = useState(false)
+  const [canScrollRight, setCanScrollRight] = useState(false)
+
+  const updateScrollState = useCallback(() => {
+    const el = trackRef.current
+    if (!el) return
+    const maxScroll = el.scrollWidth - el.clientWidth
+    const overflow = maxScroll > 2
+    setCanScrollLeft(overflow && el.scrollLeft > 2)
+    setCanScrollRight(overflow && el.scrollLeft < maxScroll - 2)
+  }, [])
+
+  useEffect(() => {
+    updateScrollState()
+    const rafId = requestAnimationFrame(updateScrollState)
+
+    let resizeObserver = null
+    if (typeof ResizeObserver !== 'undefined' && trackRef.current) {
+      resizeObserver = new ResizeObserver(updateScrollState)
+      resizeObserver.observe(trackRef.current)
+    }
+    window.addEventListener('resize', updateScrollState)
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      if (resizeObserver) resizeObserver.disconnect()
+      window.removeEventListener('resize', updateScrollState)
+      if (resetTargetTimerRef.current) {
+        clearTimeout(resetTargetTimerRef.current)
+        resetTargetTimerRef.current = null
+      }
+    }
+  }, [group.items.length, updateScrollState])
+
+  function scrollByDirection(direction) {
+    const el = trackRef.current
+    if (!el) return
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+    const step = Math.max(260, Math.round(el.clientWidth * 0.82))
+    const base = targetScrollRef.current ?? el.scrollLeft
+    const nextTarget = Math.min(maxScroll, Math.max(0, base + direction * step))
+    targetScrollRef.current = nextTarget
+    if (resetTargetTimerRef.current) clearTimeout(resetTargetTimerRef.current)
+    resetTargetTimerRef.current = setTimeout(() => {
+      targetScrollRef.current = null
+    }, 420)
+    el.scrollTo({ left: nextTarget, behavior: 'smooth' })
+  }
+
+  return (
+    <section className="shelf-section">
+      <div className="shelf-header">
+        <div className="shelf-header-left">
+          <span className="shelf-aisle-sign">
+            Pasillo {group.aisleNumber} · {group.title}
+          </span>
+          <span className="shelf-count">{group.totalCount} productos</span>
+        </div>
+        <button
+          type="button"
+          className="shelf-view-all-btn"
+          onClick={() => onViewAll(group.title)}
+        >
+          Ver todos ({group.totalCount}) ›
+        </button>
+      </div>
+
+      <div className="shelf-carousel">
+        <button
+          type="button"
+          className="shelf-arrow shelf-arrow-prev"
+          onClick={() => scrollByDirection(-1)}
+          disabled={!canScrollLeft}
+          aria-label={`Ver productos anteriores de ${group.title}`}
+          title="Anterior"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+
+        <div className="shelf-viewport">
+          <div
+            className="shelf-track"
+            ref={trackRef}
+            onScroll={updateScrollState}
+            onWheel={() => {
+              targetScrollRef.current = null
+            }}
+            onTouchMove={() => {
+              targetScrollRef.current = null
+            }}
+          >
+            {group.items.map((product) => {
+              const inCart = cart.find((c) => c.id === product.id)
+              return (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  cartQty={inCart ? inCart.qty : 0}
+                  onAdd={onAdd}
+                  onChangeQty={onChangeQty}
+                  onSetAlert={onSetAlert}
+                  onShowHistory={onShowHistory}
+                  trackedAlert={priceAlerts.some(
+                    (alert) => String(alert.productId) === String(product.id),
+                  )}
+                />
+              )
+            })}
+            {group.totalCount > group.items.length && (
+              <button
+                type="button"
+                className="shelf-more-card"
+                onClick={() => onViewAll(group.title)}
+              >
+                <span className="shelf-more-icon" aria-hidden="true">→</span>
+                <strong>Ver los {group.totalCount} productos</strong>
+                <span>de {group.title}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="shelf-arrow shelf-arrow-next"
+          onClick={() => scrollByDirection(1)}
+          disabled={!canScrollRight}
+          aria-label={`Seguir viendo productos de ${group.title}`}
+          title="Siguiente"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+      </div>
+
+      <div className="shelf-plank" />
+    </section>
+  )
+}
+
 const QUICK_SEARCHES = ['Aceite', 'Yerba', 'Leche', 'Arroz', 'Fideos']
 const PRODUCTS_PER_PAGE = 24
 function normalizeBrandText(value) {
@@ -1656,7 +1834,24 @@ export default function App() {
     }))
   }, [visibleProducts])
 
-  // Ticker de mayores brechas del día
+  const isOverviewMode =
+    !selectedCategory && !query.trim() && !selectedBrand && !selectedArticle
+
+  const allAisleShelves = useMemo(() => {
+    if (!isOverviewMode || sortedProducts.length === 0) return []
+    const groupsMap = new Map()
+    for (const product of sortedProducts) {
+      const category = normalizeProductCategory(product) || 'Almacén General'
+      if (!groupsMap.has(category)) groupsMap.set(category, [])
+      groupsMap.get(category).push(product)
+    }
+    return [...groupsMap.entries()].map(([title, items], index) => ({
+      title,
+      aisleNumber: index + 1,
+      totalCount: items.length,
+      items: items.slice(0, SHELF_CAROUSEL_LIMIT),
+    }))
+  }, [isOverviewMode, sortedProducts])
   const tickerText = useMemo(() => {
     const source = allCatalogProducts.length > 0 ? allCatalogProducts : products
     const topDeals = [...source]
@@ -2306,7 +2501,9 @@ export default function App() {
                     ? `Resultados para "${query.trim()}"`
                     : selectedCategory || 'Góndola completa'}
                 </h1>
-                <span className="results-badge">{displayedProducts.length} productos</span>
+                <span className="results-badge">
+                  {loading ? 'Cargando...' : `${displayedProducts.length} productos`}
+                </span>
               </div>
 
               <div className="toolbar-filters">
@@ -2398,6 +2595,25 @@ export default function App() {
               <div className="empty">
                 No hay productos en este estante. Probá buscar <strong>aceite</strong>,{' '}
                 <strong>yerba</strong> o <strong>leche</strong>.
+              </div>
+            ) : isOverviewMode ? (
+              <div className="shelves-stack">
+                {allAisleShelves.map((group) => (
+                  <ShelfCarousel
+                    key={group.title}
+                    group={group}
+                    cart={cart}
+                    onAdd={addToCart}
+                    onChangeQty={updateCartQty}
+                    onSetAlert={setAlertProduct}
+                    onShowHistory={setHistoryProduct}
+                    priceAlerts={priceAlerts}
+                    onViewAll={(cat) => {
+                      setSelectedCategory(cat)
+                      document.querySelector('.toolbar')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }}
+                  />
+                ))}
               </div>
             ) : (
               <>
