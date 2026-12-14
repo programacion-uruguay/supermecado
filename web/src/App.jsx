@@ -1649,7 +1649,7 @@ export default function App() {
 
   useEffect(() => {
     setSelectedSubCategory('')
-  }, [query, selectedCategory, selectedBrand])
+  }, [query, selectedCategory])
 
   const alertProductsById = useMemo(() => {
     const source = allCatalogProducts.length > 0 ? allCatalogProducts : products
@@ -1756,6 +1756,42 @@ export default function App() {
     }
     return copy
   }, [products, sortBy])
+
+  const brandOptions = useMemo(() => {
+    const source =
+      staticCatalog?.products || (allCatalogProducts.length > 0 ? allCatalogProducts : null)
+    if (!source || source.length === 0) return brands
+
+    const qLower = query.trim().toLowerCase()
+    const unique = new Map()
+    for (const product of source) {
+      if (qLower) {
+        const inName = (product.name || '').toLowerCase().includes(qLower)
+        const inBrand = normalizeBrand(product.brand, product.name).toLowerCase().includes(qLower)
+        if (!inName && !inBrand) continue
+      }
+      if (selectedCategory && normalizeProductCategory(product) !== selectedCategory) continue
+      if (
+        selectedSubCategory &&
+        (inferSubCategory(product.name, product.category) || 'Otros') !== selectedSubCategory
+      ) {
+        continue
+      }
+      const label = normalizeBrand(product.brand, product.name)
+      if (label) unique.set(label.toLocaleLowerCase('es-UY'), label)
+    }
+    return [...unique.values()].sort((a, b) => a.localeCompare(b, 'es-UY'))
+  }, [staticCatalog, allCatalogProducts, brands, query, selectedCategory, selectedSubCategory])
+
+  useEffect(() => {
+    if (!selectedBrand || brandOptions.length === 0) return
+    const selectedNorm = normalizeBrand(selectedBrand).toLocaleLowerCase('es-UY')
+    const stillValid = brandOptions.some((b) => b.toLocaleLowerCase('es-UY') === selectedNorm)
+    if (!stillValid) {
+      setSelectedBrand('')
+      setSelectedArticle('')
+    }
+  }, [brandOptions, selectedBrand])
 
   const articleOptions = useMemo(() => {
     if (!selectedBrand) return []
@@ -2517,7 +2553,7 @@ export default function App() {
                   aria-label="Filtrar por marca"
                 >
                   <option value="">Todas las marcas</option>
-                  {brands.map((b) => (
+                  {brandOptions.map((b) => (
                     <option key={b} value={b}>
                       {b}
                     </option>
