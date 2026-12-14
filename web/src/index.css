@@ -276,11 +276,9 @@ body {
   max-width: 1280px;
   margin: 0 auto;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  align-content: flex-start;
-  gap: 7px;
-  overflow: visible;
+  gap: 8px;
 }
 
 .aisle-prefix {
@@ -290,14 +288,49 @@ body {
   text-transform: uppercase;
   color: var(--ink-soft);
   white-space: nowrap;
+  flex-shrink: 0;
   margin-right: 4px;
+}
+
+.aisles-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.aisles-track {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.aisles-track::-webkit-scrollbar {
+  display: none;
+}
+
+.aisle-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  cursor: pointer;
 }
 
 .aisle-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 100%;
+  flex-shrink: 0;
+  white-space: nowrap;
   border: 2px solid var(--ink);
   background: var(--paper-card);
   color: var(--ink);
@@ -1536,15 +1569,16 @@ select:focus-visible {
 }
 
 .aisles-bar {
-  padding: 12px 24px;
+  padding: 10px 24px;
   border-bottom: 1px solid #e0e8de;
-  background: rgba(248, 250, 247, 0.9);
+  background: rgba(248, 250, 247, 0.94);
 }
 
 .aisles-inner {
-  gap: 7px;
-  flex-wrap: wrap;
-  overflow: visible;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .aisle-prefix,
@@ -1556,11 +1590,107 @@ select:focus-visible {
   text-transform: uppercase;
 }
 
+.aisle-prefix {
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+.aisles-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.aisles-viewport::before,
+.aisles-viewport::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.aisles-viewport::before {
+  left: 0;
+  background: linear-gradient(to right, rgba(248, 250, 247, 0.98), rgba(248, 250, 247, 0));
+}
+
+.aisles-viewport::after {
+  right: 0;
+  background: linear-gradient(to left, rgba(248, 250, 247, 0.98), rgba(248, 250, 247, 0));
+}
+
+.aisles-viewport.can-scroll-left::before,
+.aisles-viewport.can-scroll-right::after {
+  opacity: 1;
+}
+
+.aisles-track {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.aisles-track::-webkit-scrollbar {
+  display: none;
+}
+
+.aisle-nav-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid #d4e1d1;
+  background: #ffffff;
+  color: #193d2d;
+  box-shadow: 0 2px 6px rgba(25, 61, 45, 0.08);
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.aisle-nav-btn:hover:not(:disabled) {
+  background: #193d2d;
+  border-color: #193d2d;
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(25, 61, 45, 0.16);
+  transform: translateY(-1px);
+}
+
+.aisle-nav-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.aisle-nav-btn:disabled {
+  opacity: 0.38;
+  background: #f2f6f0;
+  border-color: #e1e9de;
+  color: #8a998e;
+  box-shadow: none;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .aisle-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 100%;
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 6px 11px;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -2355,12 +2485,22 @@ select:focus-visible {
   }
 
   .aisles-bar {
-    padding: 9px 14px;
+    padding: 8px 12px;
   }
 
   .aisles-inner {
-    flex-wrap: wrap;
-    overflow: visible;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .aisle-nav-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .aisles-viewport::before,
+  .aisles-viewport::after {
+    width: 18px;
   }
 
   .container {

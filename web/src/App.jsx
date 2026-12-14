@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import brandMetadata from '../../shared/brand_metadata.json'
 
 const SUPERMARKET_COLORS = {
@@ -134,6 +134,178 @@ function categoryIcon(category) {
     .replace(/[̀-ͯ]/g, '')
   const rule = CATEGORY_ICON_RULES.find(([pattern]) => pattern.test(normalized))
   return rule ? rule[1] : '🛒'
+}
+
+function AislesBar({
+  ariaLabel,
+  prefix,
+  allLabel,
+  allIcon,
+  categories,
+  selectedCategory,
+  onSelectCategory,
+  alwaysShowControls = false,
+}) {
+  const trackRef = useRef(null)
+  const targetScrollRef = useRef(null)
+  const resetTargetTimerRef = useRef(null)
+  const [hasOverflow, setHasOverflow] = useState(false)
+  const [canScrollLeft, setCanScrollLeft] = useState(false)
+  const [canScrollRight, setCanScrollRight] = useState(false)
+
+  const updateScrollState = useCallback(() => {
+    const el = trackRef.current
+    if (!el) return
+    const maxScroll = el.scrollWidth - el.clientWidth
+    const overflow = maxScroll > 2
+    setHasOverflow(overflow)
+    setCanScrollLeft(overflow && el.scrollLeft > 2)
+    setCanScrollRight(overflow && el.scrollLeft < maxScroll - 2)
+  }, [])
+
+  useEffect(() => {
+    updateScrollState()
+    const rafId = requestAnimationFrame(updateScrollState)
+
+    let resizeObserver = null
+    if (typeof ResizeObserver !== 'undefined' && trackRef.current) {
+      resizeObserver = new ResizeObserver(updateScrollState)
+      resizeObserver.observe(trackRef.current)
+    }
+    window.addEventListener('resize', updateScrollState)
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      if (resizeObserver) resizeObserver.disconnect()
+      window.removeEventListener('resize', updateScrollState)
+      if (resetTargetTimerRef.current) {
+        clearTimeout(resetTargetTimerRef.current)
+        resetTargetTimerRef.current = null
+      }
+    }
+  }, [categories.length, updateScrollState])
+
+  useEffect(() => {
+    const el = trackRef.current
+    const activePill = el?.querySelector('.aisle-pill.active')
+    if (!el || !activePill) return
+    const pad = 16
+    const trackRect = el.getBoundingClientRect()
+    const pillRect = activePill.getBoundingClientRect()
+    if (pillRect.left < trackRect.left + pad) {
+      el.scrollBy({ left: pillRect.left - trackRect.left - pad, behavior: 'smooth' })
+    } else if (pillRect.right > trackRect.right - pad) {
+      el.scrollBy({ left: pillRect.right - trackRect.right + pad, behavior: 'smooth' })
+    }
+  }, [selectedCategory, categories.length])
+
+  function scrollByDirection(direction) {
+    const el = trackRef.current
+    if (!el) return
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+    const step = Math.max(220, Math.round(el.clientWidth * 0.72))
+    const base = targetScrollRef.current ?? el.scrollLeft
+    const nextTarget = Math.min(maxScroll, Math.max(0, base + direction * step))
+    targetScrollRef.current = nextTarget
+    if (resetTargetTimerRef.current) clearTimeout(resetTargetTimerRef.current)
+    resetTargetTimerRef.current = setTimeout(() => {
+      targetScrollRef.current = null
+    }, 420)
+    el.scrollTo({ left: nextTarget, behavior: 'smooth' })
+  }
+
+  const showControls = alwaysShowControls || hasOverflow
+
+  return (
+    <nav className="aisles-bar" aria-label={ariaLabel}>
+      <div className="aisles-inner">
+        <span className="aisle-prefix">{prefix}</span>
+        {showControls && (
+          <button
+            type="button"
+            className="aisle-nav-btn aisle-nav-prev"
+            onClick={() => scrollByDirection(-1)}
+            disabled={!canScrollLeft}
+            aria-label={`Desplazar ${ariaLabel.toLowerCase()} a la izquierda`}
+            title="Desplazar a la izquierda"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+        )}
+        <div
+          className={`aisles-viewport${canScrollLeft ? ' can-scroll-left' : ''}${canScrollRight ? ' can-scroll-right' : ''}`}
+        >
+          <div
+            className="aisles-track"
+            ref={trackRef}
+            onScroll={updateScrollState}
+            onWheel={() => {
+              targetScrollRef.current = null
+            }}
+            onTouchMove={() => {
+              targetScrollRef.current = null
+            }}
+          >
+            <button
+              type="button"
+              className={`aisle-pill ${selectedCategory === '' ? 'active' : ''}`}
+              onClick={() => onSelectCategory('')}
+            >
+              <span className="aisle-icon" aria-hidden="true">{allIcon}</span>
+              {allLabel}
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`aisle-pill ${selectedCategory === cat ? 'active' : ''}`}
+                onClick={() => onSelectCategory(cat)}
+              >
+                <span className="aisle-icon" aria-hidden="true">{categoryIcon(cat)}</span>
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+        {showControls && (
+          <button
+            type="button"
+            className="aisle-nav-btn aisle-nav-next"
+            onClick={() => scrollByDirection(1)}
+            disabled={!canScrollRight}
+            aria-label={`Desplazar ${ariaLabel.toLowerCase()} a la derecha`}
+            title="Desplazar a la derecha"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        )}
+      </div>
+    </nav>
+  )
 }
 
 function SupermarketLogo({ store }) {
@@ -1691,30 +1863,15 @@ export default function App() {
         </main>
       ) : activeTab === 'recipes' ? (
         <>
-          <nav className="aisles-bar" aria-label="Categorías de recetas">
-            <div className="aisles-inner">
-              <span className="aisle-prefix">Recetario:</span>
-              <button
-                type="button"
-                className={`aisle-pill ${recipeCategory === '' ? 'active' : ''}`}
-                onClick={() => setRecipeCategory('')}
-              >
-                <span className="aisle-icon" aria-hidden="true">🍳</span>
-                Todas las recetas
-              </button>
-              {recipeCategories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  className={`aisle-pill ${recipeCategory === cat ? 'active' : ''}`}
-                  onClick={() => setRecipeCategory(cat)}
-                >
-                  <span className="aisle-icon" aria-hidden="true">{categoryIcon(cat)}</span>
-                  {cat}
-                </button>
-              ))}
-            </div>
-          </nav>
+          <AislesBar
+            ariaLabel="Categorías de recetas"
+            prefix="Recetario:"
+            allLabel="Todas las recetas"
+            allIcon="🍳"
+            categories={recipeCategories}
+            selectedCategory={recipeCategory}
+            onSelectCategory={setRecipeCategory}
+          />
 
           <main className="container">
             <div className="toolbar">
@@ -1974,30 +2131,16 @@ export default function App() {
         </main>
       ) : (
         <>
-          <nav className="aisles-bar" aria-label="Pasillos">
-            <div className="aisles-inner">
-              <span className="aisle-prefix">Pasillos:</span>
-              <button
-                type="button"
-                className={`aisle-pill ${selectedCategory === '' ? 'active' : ''}`}
-                onClick={() => setSelectedCategory('')}
-              >
-                <span className="aisle-icon" aria-hidden="true">{categoryIcon('')}</span>
-                Todos los pasillos
-              </button>
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  className={`aisle-pill ${selectedCategory === cat ? 'active' : ''}`}
-                  onClick={() => setSelectedCategory(cat)}
-                >
-                  <span className="aisle-icon" aria-hidden="true">{categoryIcon(cat)}</span>
-                  {cat}
-                </button>
-              ))}
-            </div>
-          </nav>
+          <AislesBar
+            ariaLabel="Pasillos"
+            prefix="Pasillos:"
+            allLabel="Todos los pasillos"
+            allIcon={categoryIcon('')}
+            categories={categories}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+            alwaysShowControls
+          />
 
           <main className="container">
             <section className="shop-hero">
