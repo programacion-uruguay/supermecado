@@ -2938,28 +2938,27 @@ select:focus-visible {
   font-size: 0.66rem;
 }
 
-.health-status {
-  width: 10px;
-  height: 10px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: #a7b3a9;
-  box-shadow: 0 0 0 4px #eff2ef;
+.health-store-logo,
+.health-store-logo-fallback {
+  display: grid;
+  width: 68px;
+  height: 44px;
+  flex: 0 0 68px;
+  place-items: center;
+  border: 1px solid #e8eee7;
+  border-radius: 9px;
+  background: #ffffff;
 }
 
-.health-status.healthy {
-  background: #48a56a;
-  box-shadow: 0 0 0 4px #e8f5e9;
+.health-store-logo {
+  padding: 3px;
+  object-fit: contain;
 }
 
-.health-status.warning {
-  background: #d49b35;
-  box-shadow: 0 0 0 4px #fbf2df;
-}
-
-.health-status.failed {
-  background: #d05b49;
-  box-shadow: 0 0 0 4px #fbece8;
+.health-store-logo-fallback {
+  color: #39744c;
+  font-size: 0.78rem;
+  font-weight: 800;
 }
 
 .health-card-detail {
@@ -2980,26 +2979,6 @@ select:focus-visible {
   color: #4a6050;
   font-weight: 700;
   text-align: right;
-}
-
-.health-store-error {
-  margin: 12px 0 0;
-  color: #aa4b37;
-  font-size: 0.72rem;
-  line-height: 1.45;
-}
-
-.health-search-link {
-  display: inline-block;
-  margin-top: 12px;
-  color: #39744c;
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.health-search-link:hover {
-  text-decoration: underline;
 }
 
 .feature-modal-backdrop {

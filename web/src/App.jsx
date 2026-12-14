@@ -20,6 +20,70 @@ const SUPERMARKET_COLORS = {
   quesur: '#d97706',
 }
 
+const SUPERMARKET_LOGOS = {
+  tienda_inglesa: 'https://www.tiendainglesa.com.uy/favicon.ico',
+  disco: 'https://www.disco.com.uy/img/Disco/logo-header.svg',
+  devoto: 'https://www.devoto.com.uy/img/Devoto/logo-header.svg',
+  geant: 'https://www.geant.com.uy/img/Geant/logo-header.svg',
+  tata: 'https://www.tata.com.uy/favicon-32x32.png',
+  frog: 'https://frog.uy/icons/icons_0/favicon-32x32.png',
+  el_dorado:
+    'https://eldoradouy.vtexassets.com/assets/vtex/assets-builder/eldoradouy.fizzmod-theme/7.0.5/img/logo2___c2f2226cd2891ec61ee83af2b91163cd.svg',
+  el_clon:
+    'https://f.fcdn.app/assets/commerce/www.elclon.com.uy/bfde_49cf/public/web/img/logo.svg',
+  redmarket5: 'https://redmarket5.com.uy/assets/logo_rm5-DKH0VkBU.png',
+  '5oceanos':
+    'https://f.fcdn.app/assets/commerce/www.5oceanos.com.uy/d30b_a2dd/public/web/img/logo.svg',
+  artico:
+    'https://f.fcdn.app/assets/commerce/www.tienda.artico.uy/bc45_5a39/public/web/img/logo.svg',
+  congelados_uy:
+    'https://f.fcdn.app/assets/commerce/congelados.com.uy/ad02_771e/public/web/img/logo.svg',
+  marmatu:
+    'https://f.fcdn.app/assets/commerce/www.congeladosmarmatu.com.uy/f973_fa44/public/web/img/logo.svg',
+  portisur: 'https://www.portisur.com.uy/icons/icons_0/favicon-32x32.png',
+  glacial:
+    'https://glacial.com.uy/wp-content/uploads/2024/12/icono-sitio-glacial-300x300.png',
+  quesur: 'https://quesur.com.uy/wp-content/uploads/2017/07/logosvg_logo-negro.svg',
+}
+
+const SUPERMARKET_LOGO_BACKGROUNDS = {
+  '5oceanos': '#075681',
+  el_clon: '#48405d',
+}
+
+function SupermarketLogo({ store }) {
+  const [failed, setFailed] = useState(false)
+  const initials = store.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join('')
+    .toLocaleUpperCase('es-UY')
+
+  if (failed || !SUPERMARKET_LOGOS[store.slug]) {
+    return (
+      <span className="health-store-logo-fallback" aria-label={`Logo de ${store.name}`}>
+        {initials}
+      </span>
+    )
+  }
+
+  return (
+    <img
+      className="health-store-logo"
+      src={SUPERMARKET_LOGOS[store.slug]}
+      alt={`Logo de ${store.name}`}
+      style={
+        SUPERMARKET_LOGO_BACKGROUNDS[store.slug]
+          ? { backgroundColor: SUPERMARKET_LOGO_BACKGROUNDS[store.slug] }
+          : undefined
+      }
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
 const QUICK_SEARCHES = ['Aceite', 'Yerba', 'Leche', 'Arroz', 'Fideos']
 const PRODUCTS_PER_PAGE = 24
 function normalizeBrandText(value) {
@@ -1758,8 +1822,8 @@ export default function App() {
               <span className="feature-eyebrow">TRANSPARENCIA DEL CATÁLOGO</span>
               <h1>Estado de los precios</h1>
               <p>
-                Consultá cuándo se actualizó cada supermercado y si la última búsqueda tuvo
-                problemas.
+                Consultá cuándo se actualizó cada supermercado y cuántas ofertas hay disponibles
+                en el catálogo.
               </p>
             </div>
             <div className="health-catalog-date">
@@ -1801,23 +1865,6 @@ export default function App() {
 
           <div className="health-grid">
             {scraperHealth.supermarkets.map((store) => {
-              const status = store.last_result || ''
-              const stateClass =
-                status === 'error'
-                  ? 'failed'
-                  : status === 'no_results'
-                    ? 'warning'
-                    : status
-                      ? 'healthy'
-                      : 'unknown'
-              const statusLabel =
-                status === 'error'
-                  ? 'Error en la búsqueda'
-                  : status === 'no_results'
-                    ? 'Sin resultados'
-                    : status
-                      ? 'Búsqueda completada'
-                      : 'Sin ejecución registrada'
               return (
                 <article className="health-card" key={store.slug}>
                   <div className="health-card-heading">
@@ -1827,27 +1874,12 @@ export default function App() {
                         {Number(store.offer_count || 0).toLocaleString('es-UY')} ofertas en catálogo
                       </span>
                     </div>
-                    <span className={`health-status ${stateClass}`} title={statusLabel} />
+                    <SupermarketLogo store={store} />
                   </div>
                   <div className="health-card-detail">
                     <span>Último precio registrado</span>
                     <strong>{formatLocalDate(store.last_updated_at || store.last_checked_at)}</strong>
                   </div>
-                  <div className="health-card-detail">
-                    <span>Última búsqueda</span>
-                    <strong>{store.last_query || statusLabel}</strong>
-                  </div>
-                  {store.last_error && <p className="health-store-error">{store.last_error}</p>}
-                  {store.last_search_url && (
-                    <a
-                      className="health-search-link"
-                      href={store.last_search_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Revisar búsqueda ↗
-                    </a>
-                  )}
                 </article>
               )
             })}
