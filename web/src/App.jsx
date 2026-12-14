@@ -1191,6 +1191,60 @@ function ProductPagination({ currentPage, pageSize, totalItems, onPageChange }) 
   )
 }
 
+// --- Menú del día (autoalimentado desde el repo cocina / ¿Qué Cocino Hoy?) ---
+// El feed son los shards data/index/*.json que el sitio ¿Qué Cocino Hoy?
+// publica desde el repo programacion-uruguay/cocina (ese repo es privado,
+// por eso el navegador lee la copia pública en quecocinohoy.uy).
+const QUECOCINO_SITE = 'https://quecocinohoy.uy'
+const QUECOCINO_FEED_SHARDS = [0, 1, 2, 3].map(
+  (i) => `${QUECOCINO_SITE}/data/index/${String(i).padStart(2, '0')}.json`,
+)
+const MENU_MOMENTOS = [
+  { id: 'desayuno', label: 'Desayuno', emoji: '☀️', timeHint: '07:00 – 10:00' },
+  { id: 'almuerzo', label: 'Almuerzo', emoji: '🍽️', timeHint: '12:00 – 14:30' },
+  { id: 'merienda', label: 'Merienda', emoji: '🧉', timeHint: '16:30 – 18:30' },
+  { id: 'cena', label: 'Cena', emoji: '🌙', timeHint: '20:00 – 22:00' },
+]
+
+function todayKey(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function hashString(text) {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash >>> 0
+}
+
+// 2 recetas por momento, elegidas con semilla = fecha de hoy:
+// el menú es el mismo para todos durante el día y cambia solo al día siguiente.
+function pickMenuDelDia(allRecipes, dateKey) {
+  const menu = []
+  for (const momento of MENU_MOMENTOS) {
+    const pool = allRecipes.filter((r) => r && (r.momento || r.moment) === momento.id && r.id)
+    const picked = [...pool]
+      .sort((a, b) => hashString(`${dateKey}:${a.id}`) - hashString(`${dateKey}:${b.id}`))
+      .slice(0, 2)
+    for (const recipe of picked) menu.push({ momento: momento.id, recipe })
+  }
+  return menu
+}
+
+function menuRecipeThumb(recipe) {
+  if (!recipe) return ''
+  if (recipe.imageUrl) return recipe.imageUrl
+  const match = String(recipe.videoUrl || '').match(/[?&]v=([\w-]{6,})/)
+  return match ? `https://img.youtube.com/vi/${match[1]}/hqdefault.jpg` : ''
+}
+
+function menuRecipeUrl(recipe) {
+  return `${QUECOCINO_SITE}/receta.html?id=${encodeURIComponent(recipe.id)}`
+}
+
 export default function App() {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
@@ -1204,6 +1258,8 @@ export default function App() {
   const [currentPage, setCurrentPage] = useState(1)
   const [activeTab, setActiveTab] = useState('shop')
   const [recipes, setRecipes] = useState([])
+  const [menuDelDia, setMenuDelDia] = useState([])
+  const [menuDelDiaLoading, setMenuDelDiaLoading] = useState(true)
   const [allCatalogProducts, setAllCatalogProducts] = useState([])
   const [catalogData, setCatalogData] = useState(null)
   const [recipeQuery, setRecipeQuery] = useState('')
@@ -1630,6 +1686,51 @@ export default function App() {
         }
       })
       .catch(() => {})
+  }, [])
+
+  // Menú del día: se autoalimenta desde el repo cocina (GitHub) y rota cada día.
+  // Se guarda en caché con la fecha de hoy; al cambiar el día se vuelve a bajar.
+  useEffect(() => {
+    const dateKey = todayKey()
+    const cacheKey = `menu_del_dia:${dateKey}`
+    try {
+      const cached = readStoredJson(cacheKey, null)
+      if (Array.isArray(cached) && cached.length > 0) {
+        setMenuDelDia(cached)
+        setMenuDelDiaLoading(false)
+        return
+      }
+    } catch {
+      // sin caché: se baja el feed igual
+    }
+    let cancelled = false
+    Promise.all(
+      QUECOCINO_FEED_SHARDS.map((url) =>
+        fetch(url)
+          .then((r) => (r.ok ? r.json() : []))
+          .then((data) => (Array.isArray(data) ? data : []))
+          .catch(() => []),
+      ),
+    )
+      .then((shards) => {
+        if (cancelled) return
+        const menu = pickMenuDelDia(shards.flat(), dateKey)
+        setMenuDelDia(menu)
+        if (menu.length > 0) {
+          try {
+            localStorage.setItem(cacheKey, JSON.stringify(menu))
+          } catch {
+            // caché llena/no disponible: el menú se recalcula en la próxima visita
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setMenuDelDiaLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   useEffect(() => {
@@ -2208,6 +2309,100 @@ export default function App() {
           />
 
           <main className="container">
+            <section className="menu-del-dia" aria-label="Menú del día">
+              <div className="menu-promo">
+                <img
+                  className="menu-chef"
+                  src="./img/chef-que-cocino-hoy.webp"
+                  alt="El chef de ¿Qué Cocino Hoy?"
+                />
+                <div className="menu-promo-copy">
+                  <span className="menu-eyebrow">⭐ PROMO DEL CHEF ⭐</span>
+                  <h2>🍳 Menú del día</h2>
+                  <p className="menu-date">
+                    Hoy es{' '}
+                    {new Date().toLocaleDateString('es-UY', {
+                      weekday: 'long',
+                      day: 'numeric',
+                      month: 'long',
+                    })}
+                    . ¡Mirá lo que te preparé para todo el día!
+                  </p>
+                  <div className="menu-promo-actions">
+                    <a
+                      className="menu-site-btn"
+                      href={QUECOCINO_SITE}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      🌐 quecocinohoy.uy ↗
+                    </a>
+                    <span className="menu-auto-badge">
+                      📅 Cambia solo cada día · desde ¿Qué Cocino Hoy?
+                    </span>
+                  </div>
+                </div>
+                <span className="menu-speech" aria-hidden="true">
+                  ¡Hoy cocinás vos! 👨‍🍳
+                </span>
+              </div>
+
+              {menuDelDiaLoading && menuDelDia.length === 0 ? (
+                <p className="menu-loading">👨‍🍳 El chef está eligiendo las recetas de hoy…</p>
+              ) : (
+                <div className="menu-groups">
+                  {MENU_MOMENTOS.map((momento) => {
+                    const items = menuDelDia.filter((item) => item.momento === momento.id)
+                    return (
+                      <div key={momento.id} className="menu-group">
+                        <h3 className="menu-group-title">
+                          <span aria-hidden="true">{momento.emoji}</span> {momento.label}
+                          <span className="menu-group-time">{momento.timeHint}</span>
+                        </h3>
+                        {items.length === 0 ? (
+                          <p className="menu-empty">Sin receta hoy 🥺</p>
+                        ) : (
+                          items.map(({ recipe }) => (
+                            <a
+                              key={recipe.id}
+                              className="menu-card"
+                              href={menuRecipeUrl(recipe)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <span className="menu-card-thumb">
+                                {menuRecipeThumb(recipe) ? (
+                                  <img
+                                    src={menuRecipeThumb(recipe)}
+                                    alt={recipe.title}
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <span aria-hidden="true">{momento.emoji}</span>
+                                )}
+                              </span>
+                              <span className="menu-card-info">
+                                <span className="menu-card-title">{recipe.title}</span>
+                                {recipe.description && (
+                                  <span className="menu-card-desc">{recipe.description}</span>
+                                )}
+                                <span className="menu-card-meta">
+                                  ⏱️ {(recipe.prepMinutes || 0) + (recipe.cookMinutes || 0)} min
+                                  {recipe.difficulty ? ` · ${recipe.difficulty}` : ''}
+                                  {recipe.categoria ? ` · ${recipe.categoria}` : ''} · Ver en
+                                  quecocinohoy.uy ↗
+                                </span>
+                              </span>
+                            </a>
+                          ))
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
             <div className="toolbar">
               <div className="toolbar-left">
                 <h1 className="section-title">🍳 Recetas y Cocina</h1>

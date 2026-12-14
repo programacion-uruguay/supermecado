@@ -2454,6 +2454,235 @@ select:focus-visible {
   background: #153d2a;
 }
 
+/* Menú del día — promo ¿Qué Cocino Hoy? */
+.menu-del-dia {
+  margin-bottom: 28px;
+  padding: 20px;
+  border: 2px solid #193d2d;
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 88% 8%, rgba(217, 243, 106, 0.55), transparent 42%),
+    linear-gradient(135deg, #eef7e4, #ffffff 55%, #fdf3d7);
+  box-shadow: 0 14px 34px rgba(25, 61, 45, 0.16);
+}
+
+.menu-promo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.menu-chef {
+  width: min(280px, 100%);
+  height: auto;
+  border: 3px solid #ffffff;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(25, 61, 45, 0.25);
+  transform: rotate(-2deg);
+}
+
+.menu-promo-copy {
+  flex: 1 1 280px;
+  min-width: 240px;
+}
+
+.menu-eyebrow {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #193d2d;
+  color: #d9f36a;
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.menu-promo-copy h2 {
+  margin: 10px 0 6px;
+  font-size: clamp(1.9rem, 5vw, 2.8rem);
+  line-height: 1.05;
+  color: #193d2d;
+}
+
+.menu-date {
+  margin: 0 0 14px;
+  max-width: 52ch;
+  font-family: var(--sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #42584c;
+  text-transform: capitalize;
+}
+
+.menu-promo-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.menu-site-btn {
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: #d9f36a;
+  color: #193d2d;
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 0 6px 0 #193d2d;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.menu-site-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 #193d2d;
+}
+
+.menu-auto-badge {
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #607066;
+}
+
+.menu-speech {
+  position: absolute;
+  top: -8px;
+  right: 6px;
+  padding: 8px 14px;
+  border-radius: 16px 16px 16px 4px;
+  background: #ffffff;
+  color: #193d2d;
+  font-family: var(--sans);
+  font-size: 0.9rem;
+  font-weight: 800;
+  box-shadow: 0 8px 20px rgba(25, 61, 45, 0.2);
+  transform: rotate(2deg);
+}
+
+.menu-loading,
+.menu-empty {
+  margin: 16px 0 0;
+  font-family: var(--sans);
+  font-size: 0.9rem;
+  color: #607066;
+}
+
+.menu-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.menu-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-family: var(--sans);
+  font-size: 1.05rem;
+  color: #193d2d;
+}
+
+.menu-group-time {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #85958a;
+}
+
+.menu-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid #dfe9d8;
+  border-radius: 16px;
+  background: #ffffff;
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.menu-card:hover {
+  transform: translateY(-3px) rotate(-0.4deg);
+  box-shadow: 0 12px 24px rgba(25, 61, 45, 0.18);
+}
+
+.menu-card-thumb {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #eef5e6;
+  font-size: 2rem;
+}
+
+.menu-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.menu-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.menu-card-title {
+  font-family: var(--sans);
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #193d2d;
+}
+
+.menu-card-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #607066;
+}
+
+.menu-card-meta {
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #27563c;
+}
+
+@media (max-width: 640px) {
+  .menu-del-dia {
+    padding: 16px;
+  }
+
+  .menu-chef {
+    width: 220px;
+    margin: 0 auto;
+  }
+
+  .menu-speech {
+    position: static;
+    transform: none;
+  }
+}
+
 .empty {
   border: 1px dashed #cbd8c9;
   border-radius: 16px;
