@@ -1257,13 +1257,10 @@ export default function App() {
   const [sortBy, setSortBy] = useState('min_price')
   const [currentPage, setCurrentPage] = useState(1)
   const [activeTab, setActiveTab] = useState('shop')
-  const [recipes, setRecipes] = useState([])
   const [menuDelDia, setMenuDelDia] = useState([])
   const [menuDelDiaLoading, setMenuDelDiaLoading] = useState(true)
   const [allCatalogProducts, setAllCatalogProducts] = useState([])
   const [catalogData, setCatalogData] = useState(null)
-  const [recipeQuery, setRecipeQuery] = useState('')
-  const [recipeCategory, setRecipeCategory] = useState('')
   const [loading, setLoading] = useState(true)
   const [scraping, setScraping] = useState(false)
   const [staticMode, setStaticMode] = useState(false)
@@ -1673,10 +1670,6 @@ export default function App() {
 
   useEffect(() => {
     loadCategories()
-    fetch('./data/recipes.json')
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data) => setRecipes(Array.isArray(data) ? data : []))
-      .catch(() => {})
     fetch('./data/catalog.json')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -2009,25 +2002,6 @@ export default function App() {
       .join('  ·  ')
   }, [allCatalogProducts, products])
 
-  const filteredRecipes = useMemo(() => {
-    const q = recipeQuery.trim().toLowerCase()
-    return recipes.filter((r) => {
-      if (recipeCategory && r.category !== recipeCategory) return false
-      if (q) {
-        const inTitle = (r.title || '').toLowerCase().includes(q)
-        const inDesc = (r.description || '').toLowerCase().includes(q)
-        const inIng = (r.ingredients || []).some((i) => i.toLowerCase().includes(q))
-        if (!inTitle && !inDesc && !inIng) return false
-      }
-      return true
-    })
-  }, [recipes, recipeQuery, recipeCategory])
-
-  const recipeCategories = useMemo(
-    () => Array.from(new Set(recipes.map((r) => r.category).filter(Boolean))),
-    [recipes],
-  )
-
   const basketData = useMemo(() => {
     const source = allCatalogProducts.length > 0 ? allCatalogProducts : products
     if (source.length === 0) return { items: [], minTotal: 0, ranking: [] }
@@ -2083,13 +2057,6 @@ export default function App() {
       addToCart(item)
     }
     setCartOpen(true)
-  }
-
-  function searchIngredientPrice(ingredient) {
-    setQuery(ingredient)
-    setSelectedCategory('')
-    setSelectedBrand('')
-    setActiveTab('shop')
   }
 
   const activeCartTotal =
@@ -2154,7 +2121,7 @@ export default function App() {
               className={`nav-tab ${activeTab === 'recipes' ? 'active' : ''}`}
               onClick={() => setActiveTab('recipes')}
             >
-              🍳 Recetas ({recipes.length})
+              🍳 Menú del día
             </button>
             <button
               type="button"
@@ -2172,7 +2139,7 @@ export default function App() {
             </button>
           </div>
 
-          {activeTab !== 'alerts' && activeTab !== 'health' && <div className="search-box">
+          {activeTab !== 'alerts' && activeTab !== 'health' && activeTab !== 'recipes' && <div className="search-box">
             <svg
               className="search-icon"
               width="16"
@@ -2188,17 +2155,9 @@ export default function App() {
             <input
               className="search-input"
               type="text"
-              placeholder={
-                activeTab === 'recipes'
-                  ? 'Buscar receta o ingrediente...'
-                  : 'Buscar en la góndola (yerba, leche, aceite)...'
-              }
-              value={activeTab === 'recipes' ? recipeQuery : query}
-              onChange={(e) =>
-                activeTab === 'recipes'
-                  ? setRecipeQuery(e.target.value)
-                  : setQuery(e.target.value)
-              }
+              placeholder="Buscar en la góndola (yerba, leche, aceite)..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
             />
           </div>}
 
@@ -2298,16 +2257,6 @@ export default function App() {
         </main>
       ) : activeTab === 'recipes' ? (
         <>
-          <AislesBar
-            ariaLabel="Categorías de recetas"
-            prefix="Recetario:"
-            allLabel="Todas las recetas"
-            allIcon="🍳"
-            categories={recipeCategories}
-            selectedCategory={recipeCategory}
-            onSelectCategory={setRecipeCategory}
-          />
-
           <main className="container">
             <section className="menu-del-dia" aria-label="Menú del día">
               <div className="menu-promo">
@@ -2403,77 +2352,6 @@ export default function App() {
               )}
             </section>
 
-            <div className="toolbar">
-              <div className="toolbar-left">
-                <h1 className="section-title">🍳 Recetas y Cocina</h1>
-                <span className="results-badge">{filteredRecipes.length} recetas</span>
-              </div>
-            </div>
-
-            <div className="grid">
-              {filteredRecipes.map((rec) => (
-                <article key={rec.id} className="recipe-card">
-                  <div className="recipe-thumb">
-                    {rec.thumbnail ? (
-                      <img src={rec.thumbnail} alt={rec.title} loading="lazy" />
-                    ) : (
-                      <span>{rec.type === 'drive' ? '📚' : '📖'}</span>
-                    )}
-                  </div>
-
-                  <div className="card-info">
-                    <div className="card-brand-row">
-                      <span className="card-brand">{rec.category}</span>
-                      <span className="card-size">
-                        {rec.type === 'image'
-                          ? 'Imagen'
-                          : rec.type === 'pdf'
-                            ? 'PDF'
-                            : 'Google Drive'}
-                      </span>
-                    </div>
-                    <h2 className="card-title">{rec.title}</h2>
-                    <p className="recipe-desc">{rec.description}</p>
-                  </div>
-
-                  {rec.ingredients && rec.ingredients.length > 0 && (
-                    <div>
-                      <div
-                        style={{
-                          fontSize: '0.72rem',
-                          fontWeight: 800,
-                          fontFamily: 'var(--mono)',
-                          marginBottom: 6,
-                        }}
-                      >
-                        Ver precios de ingredientes:
-                      </div>
-                      <div className="ing-chips">
-                        {rec.ingredients.map((ing) => (
-                          <button
-                            key={ing}
-                            type="button"
-                            className="ing-chip"
-                            onClick={() => searchIngredientPrice(ing)}
-                          >
-                            🔍 {ing}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <a
-                    className="recipe-open-btn"
-                    href={rec.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {rec.type === 'drive' ? 'Abrir libro en Drive ↗' : 'Ver receta ↗'}
-                  </a>
-                </article>
-              ))}
-            </div>
           </main>
         </>
       ) : activeTab === 'alerts' ? (
