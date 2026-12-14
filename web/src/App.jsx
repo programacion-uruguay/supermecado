@@ -2598,8 +2598,8 @@ export default function App() {
             </div>
 
             {selectedCategory && subCategoryOptions.length > 1 && (
-              <div className="sub-aisle-chips" role="group" aria-label="Sub-pasillos">
-                <span className="quick-label">Sub-pasillo:</span>
+              <div className="sub-aisle-chips" role="group" aria-label="Zonas">
+                <span className="quick-label">Zona:</span>
                 <button
                   type="button"
                   className={`chip sub-aisle-chip ${selectedSubCategory === '' ? 'active' : ''}`}
