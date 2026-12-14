@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Categorías del Pasillo</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, Helvetica, sans-serif; background: #f9f9f9; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; padding-top: 30px; }
+    .category-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; width: 100%; max-height: 80vh; overflow: hidden; padding: 10px; }
+    .category-item { text-align: center; transition: transform 0.2s; }
+    .category-item:hover { transform: scale(1.05); }
+    .category-icon { font-size: 2.5rem; color: #333; margin-bottom: 8px; }
+    .category-name { font-size: 0.95rem; color: #555; }
+  </style>
+</head>
+<body>
+  <div class="category-grid">
+    <!-- Todos los pasillos -->
+    <div class="category-item">
+      <i class="fa-solid fa-store category-icon"></i>
+      <span class="category-name">Todos los pasillos</span>
+    </div>
+
+    <!-- Accesorios De Cocina -->
+    <div class="category-item">
+      <i class="fa-solid fa-utensils category-icon"></i>
+      <span class="category-name">Accesorios De Cocina</span>
+    </div>
+
+    <!-- Aceites -->
+    <div class="category-item">
+      <i class="fa-solid fa-oil-can category-icon"></i>
+      <span class="category-name">Aceites</span>
+    </div>
+
+    <!-- Acondicionadores Ropa -->
+    <div class="category-item">
+      <i class="fa-solid fa-tshirt category-icon"></i>
+      <span class="category-name">Acondicionadores Ropa</span>
+    </div>
+
+    <!-- Aderezos -->
+    <div class="category-item">
+      <i class="fa-solid fa-spoon category-icon"></i>
+      <span class="category-name">Aderezos</span>
+    </div>
+
+    <!-- Aguas y Aguas Sazonadas -->
+    <div class="category-item">
+      <i class="fa-solid fa-water category-icon"></i>
+      <span class="category-name">Aguas y Aguas Sazonadas</span>
+    </div>
+
+    <!-- Alimento Nutritivo -->
+    <div class="category-item">
+      <i class="fa-solid fa-apple-alt category-icon"></i>
+      <span class="category-name">Alimento Nutritivo</span>
+    </div>
+
+    <!-- Almacén -->
+    <div class="category-item">
+      <i class="fa-solid fa-warehouse category-icon"></i>
+      <span class="category-name">Almacén</span>
+    </div>
+
+    <!-- Aperitivos y Granadina -->
+    <div class="category-item">
+      <i class="fa-solid fa-sandwich category-icon"></i>
+      <span class="category-name">Aperitivos y Granadina</span>
+    </div>
+  </div>
+</body>
+</html>
