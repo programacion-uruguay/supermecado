@@ -297,6 +297,77 @@ def get_queries_for_supermarket(slug: str, queries: list[str]) -> list[str]:
                 filtered.append(q)
     return filtered
 
+
+RECIPE_PRIORITY_QUERIES: set[str] = {
+    "sal", "aceite", "azucar", "aceite de oliva", "harina", "leche", "huevos",
+    "manteca", "cebolla", "queso", "agua", "tomate", "papa", "crema de leche",
+    "jugo", "jamon", "pan rallado", "zanahoria", "pollo", "caldo", "arroz",
+    "cacao", "vinagre", "jamon cocido", "choclo", "yogur", "mozzarella",
+    "manzana", "atun", "panceta", "galletas", "queso rallado",
+    "esencia de vainilla", "mayonesa", "mermelada", "queso crema", "cafe",
+    "te", "nutella", "arvejas", "pechuga de pollo", "masa de hojaldre",
+    "gelatina", "salmon", "cerveza", "carne picada", "pistachos", "speck",
+    "pulpa", "garbanzos", "ron", "pan lactal", "salsa de soja", "pinones",
+    "avena", "langostinos", "setas", "chorizo", "chauchas", "chalota",
+    "hinojo", "alcauciles", "banana", "salchichas", "arandanos", "fideos",
+    "pulpa de tomate", "mortadela", "asado", "merluza", "ricota",
+    "masa madre", "bizcochos", "lasana", "cerezas", "lentejas", "calamares",
+    "porotos", "almejas", "crema pastelera", "higos", "ketchup",
+    "crema de avellanas", "cafe soluble", "polenta", "salsa bechamel",
+    "pulpo", "marsala", "empanadas", "pandoro", "muzzarella", "tofu",
+    "helado", "arroz integral", "hamburguesa", "dulce de leche",
+    "tapas de empanadas", "bebida vegetal", "pasas de uva", "salame",
+    "verduras congeladas", "maicena", "pan sin gluten", "agua mineral",
+    "refresco", "papas fritas", "paleta", "vainillas", "galletas sin gluten",
+    "soja texturizada", "milanesa", "pan flauta",
+}
+
+
+def _strip_accents(text: str) -> str:
+    import unicodedata
+
+    normalized = unicodedata.normalize("NFD", text.lower())
+    return "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+
+
+def fetch_recipe_matched_queries(queries: list[str]) -> set[str]:
+    """Consulta quecocinohoy.uy para saber qué búsquedas aparecen en recetas y merecen más de 15 productos."""
+    if len(queries) <= 5:
+        return {q for q in queries if q in RECIPE_PRIORITY_QUERIES}
+
+    import json
+    import re
+    import urllib.request
+
+    ing_texts: list[str] = []
+    for idx in range(4):
+        url = f"https://quecocinohoy.uy/data/index/{idx:02d}.json"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, list):
+                    for recipe in data:
+                        for ing in recipe.get("ingredients", []):
+                            raw = ing.get("item", "") if isinstance(ing, dict) else str(ing)
+                            if raw:
+                                ing_texts.append(_strip_accents(raw))
+        except Exception:
+            continue
+
+    if not ing_texts:
+        return {q for q in queries if q in RECIPE_PRIORITY_QUERIES}
+
+    matched: set[str] = set()
+    for q in queries:
+        qn = _strip_accents(q.strip())
+        if not qn:
+            continue
+        pat = re.compile(r"\b" + re.escape(qn) + r"s?\b")
+        if any(pat.search(t) for t in ing_texts):
+            matched.add(q)
+    return matched
+
 DEMO_DATA = [
     # (supermarket_slug, external_id, ean, title, brand, category, price, list_price, url)
     ("tienda_inglesa", "ti-101", "7730900100011", "Yerba Mate Canarias 1 kg", "Canarias", "Almacén", 259.0, 279.0, "https://www.tiendainglesa.com.uy"),
@@ -369,6 +440,7 @@ async def scrape_once(
     queries: list[str],
     supermarkets: list[str] | None = None,
     limit: int = 15,
+    recipe_limit: int = 45,
     session_id: Optional[int] = None,
     resume_latest: bool = False,
     stop_event: Optional[threading.Event] = None,
@@ -412,6 +484,7 @@ async def scrape_once(
             )
             conn.commit()
 
+        recipe_matched = fetch_recipe_matched_queries(queries)
         queries_by_slug = {
             slug: get_queries_for_supermarket(slug, queries)
             for slug in selected_slugs
@@ -439,14 +512,15 @@ async def scrape_once(
                 if (slug, q) in completed_set:
                     continue
 
+                q_limit = max(limit, recipe_limit) if q in recipe_matched else limit
                 q_status = "ok"
                 q_items = 0
                 q_err = ""
                 search_url = adapter.base_url
                 try:
-                    search_url = adapter.build_search_url(q, limit)
-                    logger.info("[%s] Buscando '%s'...", slug, q)
-                    items = await adapter.search(q, limit=limit)
+                    search_url = adapter.build_search_url(q, q_limit)
+                    logger.info("[%s] Buscando '%s' (hasta %d)...", slug, q, q_limit)
+                    items = await adapter.search(q, limit=q_limit)
                     for p in items:
                         category = p.category
                         if not category or category == "General":
