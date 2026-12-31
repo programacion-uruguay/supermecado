@@ -189,6 +189,114 @@ QUERY_TO_RUBRO: dict[str, str] = {
 
 DEFAULT_QUERIES = [q for q_list in RUBROS.values() for q in q_list]
 
+_FROZEN_EXTRA_QUERIES = {
+    "tapas de empanadas",
+    "masa de hojaldre",
+    "lasana",
+    "pechuga de pollo",
+    "carne picada",
+    "panceta",
+    "chorizo",
+    "merluza",
+    "salmon",
+    "almejas",
+    "langostinos",
+    "calamares",
+    "pulpo",
+    "arandanos",
+    "chauchas",
+    "espinaca",
+    "papa",
+    "mozzarella",
+    "queso",
+    "manteca",
+    "bizcochos",
+}
+
+_SEAFOOD_EXTRA_QUERIES = {
+    "merluza",
+    "salmon",
+    "atun",
+    "almejas",
+    "langostinos",
+    "calamares",
+    "pulpo",
+    "pechuga de pollo",
+    "carne picada",
+    "tapas de empanadas",
+    "masa de hojaldre",
+    "arandanos",
+    "chauchas",
+    "papa",
+}
+
+SPECIALIZED_STORE_RULES: dict[str, dict[str, set[str]]] = {
+    "congelados_uy": {
+        "allowed_rubros": {"Congelados", "Carnicería y Pollería"},
+        "allowed_queries": _FROZEN_EXTRA_QUERIES,
+    },
+    "marmatu": {
+        "allowed_rubros": {"Congelados", "Carnicería y Pollería"},
+        "allowed_queries": _FROZEN_EXTRA_QUERIES,
+    },
+    "portisur": {
+        "allowed_rubros": {"Congelados", "Carnicería y Pollería"},
+        "allowed_queries": _FROZEN_EXTRA_QUERIES,
+    },
+    "glacial": {
+        "allowed_rubros": {"Congelados", "Carnicería y Pollería"},
+        "allowed_queries": _FROZEN_EXTRA_QUERIES,
+    },
+    "artico": {
+        "allowed_rubros": {"Congelados", "Carnicería y Pollería"},
+        "allowed_queries": _FROZEN_EXTRA_QUERIES,
+    },
+    "5oceanos": {
+        "allowed_rubros": {"Congelados", "Carnicería y Pollería"},
+        "allowed_queries": _SEAFOOD_EXTRA_QUERIES,
+    },
+    "quesur": {
+        "excluded_rubros": {"Limpieza", "Perfumería"},
+        "excluded_queries": {
+            "ron",
+            "marsala",
+            "cerveza",
+            "almejas",
+            "langostinos",
+            "calamares",
+            "pulpo",
+            "merluza",
+            "salmon",
+            "carne picada",
+            "asado",
+            "pollo",
+        },
+    },
+}
+
+
+def get_queries_for_supermarket(slug: str, queries: list[str]) -> list[str]:
+    """Filtra búsquedas irrelevantes para tiendas especializadas (ej. congelados, quesería)."""
+    rules = SPECIALIZED_STORE_RULES.get(slug)
+    if not rules:
+        return list(queries)
+
+    allowed_rubros = rules.get("allowed_rubros")
+    allowed_queries = rules.get("allowed_queries", set())
+    excluded_rubros = rules.get("excluded_rubros", set())
+    excluded_queries = rules.get("excluded_queries", set())
+
+    filtered: list[str] = []
+    for q in queries:
+        rubro = QUERY_TO_RUBRO.get(q, "")
+        if allowed_rubros is not None:
+            if rubro in allowed_rubros or q in allowed_queries:
+                filtered.append(q)
+        else:
+            if rubro not in excluded_rubros and q not in excluded_queries:
+                filtered.append(q)
+    return filtered
+
 DEMO_DATA = [
     # (supermarket_slug, external_id, ean, title, brand, category, price, list_price, url)
     ("tienda_inglesa", "ti-101", "7730900100011", "Yerba Mate Canarias 1 kg", "Canarias", "Almacén", 259.0, 279.0, "https://www.tiendainglesa.com.uy"),
@@ -304,7 +412,11 @@ async def scrape_once(
             )
             conn.commit()
 
-        total_tasks = len(selected_slugs) * len(queries)
+        queries_by_slug = {
+            slug: get_queries_for_supermarket(slug, queries)
+            for slug in selected_slugs
+        }
+        total_tasks = sum(len(qs) for qs in queries_by_slug.values())
         completed_tasks = len(completed_set)
         session_items = resumed_items
         interrupted = False
@@ -319,7 +431,7 @@ async def scrape_once(
             error_msg = ""
             status = "ok"
 
-            for q in queries:
+            for q in queries_by_slug.get(slug, queries):
                 if stop_event and stop_event.is_set():
                     interrupted = True
                     break
